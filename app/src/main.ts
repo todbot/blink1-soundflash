@@ -1,0 +1,254 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+type Target = "AllAudio" | { MacBundle: { bundle_id: string } } | { WinExe: { exe_name: string } };
+
+interface Settings {
+  enabled: boolean;
+  target: Target;
+  target_name: string;
+  threshold_db: number;
+  min_on_ms: number;
+  hold_ms: number;
+  pattern: "strobe" | "pulse" | "solid";
+  color: string;
+  max_flash_secs: number;
+  launch_at_login: boolean;
+}
+
+interface Status {
+  level_db: number;
+  peak_db: number;
+  state: "idle" | "arming" | "sounding" | "holding";
+  flashing: boolean;
+  capturing: boolean;
+  waiting_for_target: boolean;
+  error: string | null;
+  enabled: boolean;
+  devices: number;
+}
+
+interface TargetInfo {
+  target: Target;
+  display_name: string;
+  is_playing: boolean;
+}
+
+// Meter scale. Same as the threshold slider's min / max, and as
+// THRESHOLD_RANGE in commands.rs.
+const DB_MIN = -70;
+const DB_MAX = -10;
+const TARGETS_REFRESH_MS = 2000;
+
+function el<T extends HTMLElement>(id: string): T {
+  const e = document.getElementById(id);
+  if (!e) throw new Error(`missing #${id}`);
+  return e as T;
+}
+
+const ui = {
+  enabled: el<HTMLInputElement>("enabled"),
+  state: el<HTMLElement>("state"),
+  warnings: el<HTMLUListElement>("warnings"),
+  targets: el<HTMLElement>("targets"),
+  choose: el<HTMLButtonElement>("choose"),
+  level: el<HTMLElement>("level"),
+  peak: el<HTMLElement>("peak"),
+  threshold: el<HTMLInputElement>("threshold"),
+  levelDb: el<HTMLOutputElement>("level-db"),
+  thresholdDb: el<HTMLOutputElement>("threshold-db"),
+  pattern: el<HTMLSelectElement>("pattern"),
+  color: el<HTMLInputElement>("color"),
+  test: el<HTMLButtonElement>("test"),
+  devices: el<HTMLElement>("devices"),
+  login: el<HTMLInputElement>("login"),
+  quit: el<HTMLButtonElement>("quit"),
+};
+
+let settings: Settings;
+let running: TargetInfo[] = [];
+let actionError: string | null = null;
+let lastWarnings = "";
+let lastTargets = "";
+
+const targetKey = (t: Target) => JSON.stringify(t);
+
+function targetName(): string {
+  if (settings.target === "AllAudio") return "all system audio";
+  const info = running.find((r) => targetKey(r.target) === targetKey(settings.target));
+  return info?.display_name || settings.target_name || "the app";
+}
+
+function percent(db: number): number {
+  return (100 * (Math.min(DB_MAX, Math.max(DB_MIN, db)) - DB_MIN)) / (DB_MAX - DB_MIN);
+}
+
+async function save(change: Partial<Settings>) {
+  settings = { ...settings, ...change };
+  renderSettings();
+  try {
+    await invoke("set_settings", { settings });
+    actionError = null;
+  } catch (e) {
+    actionError = String(e);
+  }
+}
+
+function renderSettings() {
+  ui.enabled.checked = settings.enabled;
+  ui.threshold.value = String(settings.threshold_db);
+  ui.thresholdDb.value = String(Math.round(settings.threshold_db));
+  ui.pattern.value = settings.pattern;
+  ui.color.value = settings.color.toLowerCase();
+  ui.login.checked = settings.launch_at_login;
+  renderTargets();
+}
+
+function renderTargets() {
+  const options: TargetInfo[] = [
+    { target: "AllAudio", display_name: "All system audio", is_playing: false },
+    ...running,
+  ];
+  const selected = targetKey(settings.target);
+  if (!options.some((o) => targetKey(o.target) === selected)) {
+    options.splice(1, 0, {
+      target: settings.target,
+      display_name: `${targetName()} (not running)`,
+      is_playing: false,
+    });
+  }
+
+  // skip the rebuild when nothing changed, so focus and scroll survive
+  const snapshot = JSON.stringify([options, selected]);
+  if (snapshot === lastTargets) return;
+  lastTargets = snapshot;
+
+  ui.targets.replaceChildren(
+    ...options.map((o) => {
+      const label = document.createElement("label");
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "target";
+      radio.checked = targetKey(o.target) === selected;
+      radio.addEventListener("change", () => {
+        const name = o.target === "AllAudio" ? "" : o.display_name;
+        void save({ target: o.target, target_name: name });
+      });
+      label.append(radio, o.display_name);
+      if (o.is_playing) {
+        const playing = document.createElement("span");
+        playing.className = "playing";
+        playing.textContent = "playing";
+        label.append(playing);
+      }
+      return label;
+    }),
+  );
+}
+
+function renderStatus(st: Status) {
+  ui.level.style.width = `${percent(st.level_db)}%`;
+  ui.peak.style.left = `${percent(st.peak_db)}%`;
+  ui.peak.hidden = st.peak_db <= DB_MIN;
+  ui.levelDb.value = st.level_db <= -100 ? "–" : String(Math.round(st.level_db));
+
+  let text: string;
+  if (!st.enabled) text = "Off";
+  else if (st.flashing) text = "SOUND DETECTED";
+  else if (st.error) text = "Can't listen";
+  else if (st.waiting_for_target) text = `Waiting for ${targetName()} to start`;
+  else if (st.capturing) text = `Listening to ${targetName()}`;
+  else text = "Starting…";
+  if (ui.state.textContent !== text) ui.state.textContent = text;
+  ui.state.classList.toggle("sound", st.enabled && st.flashing);
+
+  const devices =
+    st.devices === 0
+      ? "No blink(1) found. Plug one in."
+      : st.devices === 1
+        ? "1 blink(1) connected"
+        : `${st.devices} blink(1)s connected`;
+  if (ui.devices.textContent !== devices) ui.devices.textContent = devices;
+  ui.devices.classList.toggle("missing", st.devices === 0);
+
+  renderWarnings(st);
+}
+
+function renderWarnings(st: Status) {
+  const warnings: { text: string; permission?: boolean }[] = [];
+  if (st.enabled && st.error) {
+    warnings.push({
+      text: `Can't listen to sound: ${st.error}. blink1-soundflash may need permission to record system audio.`,
+      permission: true,
+    });
+  }
+  if (actionError) warnings.push({ text: actionError });
+
+  const snapshot = JSON.stringify(warnings);
+  if (snapshot === lastWarnings) return;
+  lastWarnings = snapshot;
+
+  ui.warnings.replaceChildren(
+    ...warnings.map((w) => {
+      const li = document.createElement("li");
+      li.textContent = w.text;
+      if (w.permission) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "Open Privacy Settings";
+        button.addEventListener("click", () => void invoke("open_permission_settings"));
+        li.append(document.createElement("br"), button);
+      }
+      return li;
+    }),
+  );
+}
+
+async function refreshTargets() {
+  if (document.hidden) return;
+  try {
+    running = await invoke<TargetInfo[]>("list_targets");
+    renderTargets();
+  } catch (e) {
+    actionError = String(e);
+  }
+}
+
+async function init() {
+  settings = await invoke<Settings>("get_settings");
+  renderSettings();
+  renderStatus(await invoke<Status>("get_status"));
+  await refreshTargets();
+
+  await listen<Status>("status", (e) => renderStatus(e.payload));
+  await listen<Settings>("settings", (e) => {
+    // the tray menu can change settings too
+    settings = { ...e.payload, launch_at_login: settings.launch_at_login };
+    renderSettings();
+  });
+  setInterval(() => void refreshTargets(), TARGETS_REFRESH_MS);
+  document.addEventListener("visibilitychange", () => void refreshTargets());
+  window.addEventListener("focus", () => void refreshTargets());
+
+  ui.enabled.addEventListener("change", () => void save({ enabled: ui.enabled.checked }));
+  ui.threshold.addEventListener("input", () => {
+    void save({ threshold_db: Number(ui.threshold.value) });
+  });
+  ui.pattern.addEventListener("change", () => {
+    void save({ pattern: ui.pattern.value as Settings["pattern"] });
+  });
+  ui.color.addEventListener("change", () => void save({ color: ui.color.value }));
+  ui.login.addEventListener("change", () => void save({ launch_at_login: ui.login.checked }));
+  ui.test.addEventListener("click", () => void invoke("test_flash"));
+  ui.quit.addEventListener("click", () => void invoke("quit"));
+  ui.choose.addEventListener("click", async () => {
+    try {
+      const chosen = await invoke<TargetInfo | null>("choose_app");
+      if (chosen) await save({ target: chosen.target, target_name: chosen.display_name });
+    } catch (e) {
+      actionError = String(e);
+    }
+  });
+}
+
+void init();

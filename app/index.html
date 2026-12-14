@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>blink1-soundflash</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>blink(1) SoundFlash</h1>
+        <label class="switch">
+          <input type="checkbox" id="enabled" />
+          <span>Enabled</span>
+        </label>
+      </header>
+
+      <p id="state" class="state" role="status" aria-live="polite">Starting…</p>
+
+      <ul id="warnings" class="warnings" aria-live="polite"></ul>
+
+      <section aria-labelledby="listen-h">
+        <h2 id="listen-h">Listen to</h2>
+        <div id="targets" class="targets" role="radiogroup" aria-labelledby="listen-h"></div>
+        <button type="button" id="choose">Choose app…</button>
+      </section>
+
+      <section aria-labelledby="level-h">
+        <h2 id="level-h">Sound level</h2>
+        <div class="meter">
+          <div id="level" class="level"></div>
+          <div id="peak" class="peak"></div>
+          <input
+            type="range"
+            id="threshold"
+            min="-70"
+            max="-10"
+            step="1"
+            aria-label="Flash when the level is above (dB)"
+          />
+        </div>
+        <p class="readout">
+          Now <output id="level-db">–</output> dB. Flash above
+          <output id="threshold-db" for="threshold">–</output> dB.
+        </p>
+        <p class="hint">Drag the marker to just below the level of a ring.</p>
+      </section>
+
+      <section aria-labelledby="flash-h">
+        <h2 id="flash-h">Flash</h2>
+        <div class="row">
+          <label for="pattern">Pattern</label>
+          <select id="pattern">
+            <option value="strobe">Strobe</option>
+            <option value="pulse">Pulse</option>
+            <option value="solid">Solid</option>
+          </select>
+          <label for="color">Color</label>
+          <input type="color" id="color" />
+          <button type="button" id="test">Test flash</button>
+        </div>
+        <p id="devices" class="devices" role="status">–</p>
+      </section>
+
+      <footer>
+        <label>
+          <input type="checkbox" id="login" />
+          Launch at login
+        </label>
+        <button type="button" id="quit">Quit</button>
+      </footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

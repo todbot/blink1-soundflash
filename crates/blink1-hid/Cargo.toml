@@ -1,0 +1,12 @@
+[package]
+name = "blink1-hid"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+hidapi.workspace = true
+log.workspace = true
+
+# pure-Rust backend: no C compiler or Windows SDK needed to build
+[target.'cfg(windows)'.dependencies]
+hidapi = { workspace = true, features = ["windows-native"] }

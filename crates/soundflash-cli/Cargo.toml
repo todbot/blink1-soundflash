@@ -1,0 +1,15 @@
+[package]
+name = "soundflash-cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+blink1-hid.workspace = true
+clap.workspace = true
+env_logger.workspace = true
+log.workspace = true
+soundflash-core.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+capture-macos.workspace = true

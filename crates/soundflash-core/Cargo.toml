@@ -1,0 +1,12 @@
+[package]
+name = "soundflash-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+log.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

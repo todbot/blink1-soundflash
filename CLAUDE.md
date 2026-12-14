@@ -1,0 +1,128 @@
+# blink1-soundflash
+
+Tray app that flashes every attached blink(1) while a chosen app (or all
+system audio) is making sound. Built for Deaf users of Video Relay Service
+apps, so they can see an incoming call "ring".
+
+The full spec is `../blink1-soundflash-PLAN-rust-tauri.md`. It defines 8
+milestones. Stop after each one and report what works, what doesn't, and
+anything surprising.
+
+## Hard rules
+
+- All user feedback is visual. Never rely on sound to show anything.
+- Audio callbacks are real-time: no allocation, locks, logging, or
+  panics. They only write to a `LevelSlot`.
+- `soundflash-core` has no OS deps. Detector and flash logic take time
+  as an argument (no internal clock) so tests are deterministic.
+- `blink1-hid` does not depend on `soundflash-core`. It may be published
+  on its own later.
+- Only the HID thread in `Blink1Manager` talks to devices.
+- No virtual audio drivers. Never change the user's sound setup.
+
+## Layout
+
+- `crates/soundflash-core` — LevelSlot, SoundDetector, FlashController,
+  Settings, AudioLevelSource trait, Engine
+- `crates/blink1-hid` — blink(1) packets and `Blink1Manager` (hidapi)
+- `crates/capture-macos` — Core Audio process tap via ObjC shim
+- `crates/soundflash-cli` — dev harness: `blink`, `list`, `meter`, `run`
+- `app/` — Tauri v2 tray app, vanilla TS + Vite. Rust in
+  `app/src-tauri/src`: `main.rs` (state, status loop), `tray.rs`,
+  `commands.rs`
+- `scripts/dev-run.sh` — run the CLI as its own app (see TCC below)
+- `scripts/gen-icons.py` — placeholder tray + app icons
+- `crates/capture-windows` — WASAPI loopback, not started
+
+The app is a workspace member but not a default member, because it
+needs `app/dist` to compile. Plain `cargo test` covers the crates;
+`--workspace` adds the app.
+
+## Commands
+
+```
+cargo test
+cargo clippy --workspace --all-targets      # needs app/dist
+cargo run -p soundflash-cli -- blink --rgb ffffff --count 5 \
+    --pattern strobe
+cargo run -p soundflash-cli -- list [--apps]
+scripts/dev-run.sh meter --all --secs 10
+scripts/dev-run.sh run --bundle <bundle id>
+
+cd app && npm install                        # once
+cd app && cargo tauri build --bundles app    # signed .app, release
+open target/release/bundle/macos/blink1-soundflash.app
+```
+
+`cargo tauri dev` starts the app from the terminal, so it hears only
+silence (TCC, below). Test audio with a built bundle started by `open`.
+`open --env RUST_LOG=debug --stdout <file> --stderr <file> <app>` gets
+the log. Opening the app a second time shows the popover.
+
+Windows type-check of the crates from the Mac needs the rustup toolchain
+ahead of Homebrew's on PATH (Homebrew rust has no Windows std):
+
+```
+PATH="$(dirname "$(rustup which rustc)"):$PATH" \
+    cargo check --target x86_64-pc-windows-msvc
+```
+
+## macOS audio-capture permission (TCC)
+
+- Run from a terminal, the terminal app is the responsible process:
+  no prompt, no error, the tap just reads silence (-100 dB).
+- `scripts/dev-run.sh <cli args>` wraps the CLI in a bundle and starts it
+  with `open`, so it gets its own prompt and real audio. Always use it
+  for `meter` / `run`. It does not pass on the CLI's exit code.
+- Ad-hoc signing changes per build, so macOS may re-prompt after a
+  rebuild. `SOUNDFLASH_SIGN_ID=<identity>` gives a stable signature.
+
+## Capture facts (measured, macOS 27.2)
+
+- The aggregate device holds only the tap (no output sub-device, unlike
+  AudioCap) so a headset/USB mic can't leak into the level.
+- A per-app tap delivers no buffers at all while that app is not doing
+  audio IO. The `LevelSlot` then keeps its last value, so readers must
+  treat an unchanged update count as silence.
+- `afplay -v 0.05` (-26 dB) reads about -46 dBFS RMS. Whether the
+  tap is pre or post system volume / mute is not yet checked.
+
+## Deviations from the spec doc
+
+- Settings are a plain `settings.json` in the app config dir, written by
+  `main.rs`. No tauri-plugin-store.
+- The app picker lists running regular apps (NSWorkspace), not Core Audio
+  processes, which are mostly helpers and daemons.
+- Re-arm on process-list change only when the tapped app's own pid set
+  changed. The list changes whenever any app starts or stops audio.
+- Wake from sleep is detected by a late engine tick, not NSWorkspace, so
+  it works w/o a main run loop.
+- Default `hold_ms` is 4500, not 1500: it must outlast the 4 s gap of a
+  2 s on / 4 s off ring. Tod's call.
+- hidapi uses its pure-Rust `windows-native` backend on Windows.
+
+## Known limits
+
+- A bundle target matches processes whose bundle ID is the app's or
+  starts with `<id>.`. Apps that play through a shared system helper
+  (WebKit apps use `com.apple.WebKit.GPU`) are not caught. "All system
+  audio" is the fallback.
+- Idle CPU is about 2% (release), over the 1% goal. It is wake-ups
+  (50 Hz engine tick), not work.
+- `npm install`: Tod's npm rejects packages published in the last two
+  weeks or so, so keep version ranges loose.
+
+## Status
+
+- M1 to M3 done on macOS. `run --all` and `run --bundle` flash a real
+  blink(1) on the Mac, incl. app not running at start, quit, relaunch.
+- M4 mostly done: the app builds signed (ThingM Developer ID, hardened
+  runtime), arms capture, flashes on sound. Claude could not see the
+  popover, so the UI itself is unreviewed until Tod looks at it.
+- Not yet tested: output device switch, sleep / wake, mute / volume,
+  multi-channel devices, two blink(1)s, choose-app dialog, launch at
+  login, a real VRS app.
+- Not started: M5 (notarized dmg, permission-denied guidance,
+  Blink1Control2 warning, end-user README), all Windows capture.
+- Windows work is parked until the macOS app works (Tod). CI builds and
+  signing in GitHub Actions come later, modelled on Tod's other apps.
