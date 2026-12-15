@@ -2,15 +2,13 @@
 
 Flash your blink(1) when an app on your computer makes sound.
 
-Made for Deaf users of Video Relay Service apps (Sorenson ntouch, Convo,
-ZP, ...): when the app "rings" for an incoming call, every attached
-blink(1) flashes.
+Made primarily for Deaf users of Video Relay Service apps (Sorenson ntouch, Convo,
+ZP, ...): 
+when the app "rings" for an incoming call, every attached blink(1) flashes.
 
 Status: beta, for macOS and Windows. Get the latest version from the
 [Releases page](https://github.com/todbot/blink1-soundflash/releases/latest).
 
-Everything the app tells you, it tells you on screen. It never uses
-sound to signal anything.
 
 <p>
   <img src="docs/img/panel-listening.png" width="255"
@@ -29,8 +27,8 @@ a Mac. The panel looks the same on Windows.
 - A Mac with Apple silicon and macOS 14.4 or later, or a PC with
   Windows 11. Windows 10 works too, but it can only listen to all
   sound, not to one app.
-- A blink(1), plugged into a USB port
-- Your VRS app, installed and signed in
+- A [blink(1)](https://blink1.thingm.com), plugged into a USB port
+- Your VRS app, installed and signed in, or any app that makes sound
 
 ## Install on a Mac
 
