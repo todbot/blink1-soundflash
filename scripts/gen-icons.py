@@ -71,8 +71,10 @@ icon = Image.new("RGBA", (S, S), (0, 0, 0, 0))
 d = ImageDraw.Draw(icon)
 d.rounded_rectangle([64, 64, 960, 960], radius=200, fill=(246, 246, 248, 255))
 
-glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-ImageDraw.Draw(glow).ellipse([70, 150, 690, 770], fill=(255, 200, 0, 235))
+GLOW = (255, 130, 20)
+# same RGB under the transparent part, or the blur fades toward black
+glow = Image.new("RGBA", (S, S), GLOW + (0,))
+ImageDraw.Draw(glow).ellipse([70, 150, 690, 770], fill=GLOW + (235,))
 glow = glow.filter(ImageFilter.GaussianBlur(70))
 mask = Image.new("L", (S, S), 0)
 ImageDraw.Draw(mask).rounded_rectangle([64, 64, 960, 960], radius=200, fill=255)
@@ -80,7 +82,7 @@ icon.paste(glow, (0, 0), ImageChops.multiply(glow.getchannel("A"), mask))
 
 for r in (150, 260, 370):
     d.arc([880 - r, 150 - r, 880 + r, 150 + r], start=105, end=165,
-          fill=(0, 105, 230, 255), width=46)
+          fill=(120, 50, 200, 255), width=46)
 
 big = fit(art, 640)
 icon.alpha_composite(big, (150, 290))
