@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Platform-independent core of blink1-soundflash.
 
 pub mod detector;

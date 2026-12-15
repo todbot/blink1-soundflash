@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // C API over Core Audio process taps. All Core Audio object lifetimes stay
 // on the Objective-C side.
 

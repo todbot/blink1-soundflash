@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 use crate::level::LevelSlot;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

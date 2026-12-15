@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 use crate::tray::{self, TrayMenu};
 use crate::{platform, save_settings, AppState, AppStatus};
 use serde::Serialize;

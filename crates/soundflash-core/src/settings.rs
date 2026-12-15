@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 use crate::detector::DetectorParams;
 use crate::flash::{FlashConfig, Pattern, Rgb};
 use crate::source::Target;

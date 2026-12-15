@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Everything that differs between macOS and Windows.
 
 use soundflash_core::{AudioLevelSource, Target};

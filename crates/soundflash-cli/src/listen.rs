@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Commands that listen to audio: `list`, `meter`, `run`.
 
 use crate::TargetArgs;

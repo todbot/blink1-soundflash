@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Run soundflash-cli as its own app:  scripts/dev-run.sh meter --all
 #
 # Started from a terminal, macOS holds the terminal app responsible for

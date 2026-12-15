@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Dev harness for blink1-soundflash.
 
 use anyhow::{bail, Result};

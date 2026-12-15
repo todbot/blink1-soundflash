@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Drive every attached blink(1) over USB HID.
 
 use hidapi::{HidApi, HidDevice};

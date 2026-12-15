@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Audio level capture on Windows via WASAPI loopback.
 //!
 //! All system audio: loopback on the default render endpoint (Windows 10+).

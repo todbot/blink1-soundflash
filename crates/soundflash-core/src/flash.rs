@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Flash patterns as a pure state machine: time in, LED commands out.
 
 use serde::{Deserialize, Serialize};

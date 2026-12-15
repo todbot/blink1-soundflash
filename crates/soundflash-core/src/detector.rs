@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Turns a stream of levels into Started / Stopped sound events.
 
 use std::time::Duration;

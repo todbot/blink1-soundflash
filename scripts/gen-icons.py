@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build the tray icons and the app icon source from the blink(1) drawing
 (app/art/blink1.png, the Blink1Control2 icon). Needs Pillow.
 

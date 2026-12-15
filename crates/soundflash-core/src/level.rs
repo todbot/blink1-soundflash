@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Lock-free handoff of audio levels from the OS audio callback to the
 //! engine thread.
 

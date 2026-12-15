@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 use crate::{commands, AppState, AppStatus, POPOVER};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
