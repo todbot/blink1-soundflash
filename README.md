@@ -11,6 +11,17 @@ Status: early development, macOS only so far. Windows comes later.
 Everything the app tells you, it tells you on screen. It never uses
 sound to signal anything.
 
+<p>
+  <img src="docs/img/panel-listening.png" width="255"
+       alt="The panel while listening: the app list, the sound level
+            bar with its blue marker, and the flash settings">
+  <img src="docs/img/panel-sound.png" width="255"
+       alt="The panel while the app rings: SOUND DETECTED, and the green
+            bar is past the blue marker">
+</p>
+
+Left: listening. Right: the VRS app is ringing.
+
 ## What you need
 
 - A Mac with macOS 14.4 or later
@@ -34,7 +45,14 @@ The first time it runs, macOS shows a box asking whether
 The app only measures how loud the sound is. It does not record, save
 or send anything.
 
-If you clicked "Don't Allow" by mistake:
+If you clicked "Don't Allow" by mistake, the panel shows this warning:
+
+<img src="docs/img/panel-permission.png" width="326"
+     alt="Yellow warning in the panel: sound is playing but
+          blink1-soundflash can't hear it, with an Open Privacy
+          Settings button">
+
+To fix it:
 
 1. Click the menu bar icon. A warning has a button,
    **Open Privacy Settings**. Click it.
@@ -76,10 +94,10 @@ any one app. Only **All system audio** catches those.
 
 | Icon | Meaning |
 |---|---|
-| blink(1) drawing | Listening |
-| Blinking solid blink(1) shape | Sound detected, blink(1) is flashing |
-| Faded blink(1) | Turned off |
-| blink(1) with a ! triangle | Needs attention: open the panel |
+| ![blink(1) drawing](docs/img/tray-listening.png) | Listening |
+| ![solid blink(1) shape](docs/img/tray-sound.png) | Sound detected. Blinks while the blink(1) flashes |
+| ![faded blink(1)](docs/img/tray-idle.png) | Turned off |
+| ![blink(1) with a warning triangle](docs/img/tray-warning.png) | Needs attention: open the panel |
 
 The triangle usually means no blink(1) is plugged in, or the app is
 not allowed to listen.

@@ -52,6 +52,12 @@ main {
   gap: 10px;
   height: 100%;
   padding: 12px 14px;
+  /* warnings can push the footer (Quit) past the fixed window height */
+  overflow-y: auto;
+}
+
+main > * {
+  flex-shrink: 0;
 }
 
 header,

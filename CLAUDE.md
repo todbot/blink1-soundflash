@@ -166,5 +166,15 @@ PATH="$(dirname "$(rustup which rustc)"):$PATH" \
   the `.dmg`, uploads it as an artifact. Notarizing and attaching to a
   release are automatic for a release, opt-in by hand. Written but
   never run: it needs a push first. Modelled on USB_Probester's.
+- Later (Tod: not now): add a CI step that notarizes and staples the
+  `.dmg` itself. Today only the app inside is notarized (Tauri's
+  default); Gatekeeper rates the bare `.dmg` "Unnotarized Developer ID".
+- README images in `docs/img/` are not real screenshots: Claude has no
+  Screen Recording permission. The panel images are the built frontend
+  (`app/dist`) with a mocked `window.__TAURI_INTERNALS__` and sample
+  data, rendered by headless Firefox, so controls look like Firefox's,
+  not the app's WebKit. The tray images are the real icon PNGs on a
+  light tile. Missing: the macOS permission prompt and the menu bar.
+  Replace with real screenshots when Tod takes some.
 - Not started: all Windows capture.
 - Windows work is parked until the macOS app works (Tod).
