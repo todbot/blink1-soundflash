@@ -211,6 +211,8 @@ PATH="$(dirname "$(rustup which rustc)"):$PATH" \
 - Windows: capture (all audio + per app) works in the VM via the CLI;
   45 tests pass there; the tray app builds, runs and reacts to sound;
   `cargo tauri build` makes an NSIS installer (arm64 in the VM).
+  Tod confirmed (2026-12-15) the app detects audio from Firefox
+  playing YouTube in the VM.
   Not yet done or seen: a real blink(1) with the Windows app, tray icon
   look, popover position after the TrayCenter fix, "Choose app...",
   autostart, running the installer, Windows 10 (all-audio only),
