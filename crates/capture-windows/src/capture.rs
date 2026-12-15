@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2026 Tod Kurt / todbot for ThingM Corporation
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The capture thread: owns every COM object, reads loopback packets and
 //! writes their level into the LevelSlot.

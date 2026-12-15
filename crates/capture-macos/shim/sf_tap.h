@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2026 Tod Kurt / todbot for ThingM Corporation
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // C API over Core Audio process taps. All Core Audio object lifetimes stay

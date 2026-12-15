@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2026 Tod Kurt / todbot for ThingM Corporation
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Audio level capture on macOS via Core Audio process taps (14.2+).
 #![cfg(target_os = "macos")]

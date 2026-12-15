@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2026 Tod Kurt / todbot for ThingM Corporation
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Run soundflash-cli as its own app:  scripts/dev-run.sh meter --all
 #

@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2026 Tod Kurt / todbot for ThingM Corporation
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Ties an audio source, the detector and the flash controller together
 //! on one thread.

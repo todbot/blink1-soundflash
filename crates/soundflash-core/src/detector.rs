@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2026 Tod Kurt / todbot for ThingM Corporation
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Turns a stream of levels into Started / Stopped sound events.
 
