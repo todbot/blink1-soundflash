@@ -98,25 +98,28 @@ win_listening.save(ICONS / "tray-win-sound-alt.png")
 scale_alpha(win_listening, 0.4).save(ICONS / "tray-win-idle.png")
 win_warning.save(ICONS / "tray-win-warning.png")
 
-# App icon: the blink(1) lit up, with sound waves arriving at it.
+# App icon: the blink(1) lit up, with waves going out from it.
 S = 1024
-icon = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-d = ImageDraw.Draw(icon)
-d.rounded_rectangle([64, 64, 960, 960], radius=200, fill=(246, 246, 248, 255))
-
+C = S // 2
 GLOW = (255, 130, 20)
+ARCS = (230, 90, 0)  # deeper than the glow, or the inner arcs vanish in it
+
+icon = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+ImageDraw.Draw(icon).rounded_rectangle([64, 64, 960, 960], radius=200, fill=(246, 246, 248, 255))
+
+arcs = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+d = ImageDraw.Draw(arcs)
+for r, alpha in ((255, 255), (325, 180), (395, 105)):
+    for start in (20, 110, 200, 290):
+        d.arc([C - r, C - r, C + r, C + r], start=start, end=start + 50,
+              fill=ARCS + (alpha,), width=36)
+icon.alpha_composite(arcs)
+
 # same RGB under the transparent part, or the blur fades toward black
 glow = Image.new("RGBA", (S, S), GLOW + (0,))
-ImageDraw.Draw(glow).ellipse([70, 150, 690, 770], fill=GLOW + (235,))
-glow = glow.filter(ImageFilter.GaussianBlur(70))
-mask = Image.new("L", (S, S), 0)
-ImageDraw.Draw(mask).rounded_rectangle([64, 64, 960, 960], radius=200, fill=255)
-icon.paste(glow, (0, 0), ImageChops.multiply(glow.getchannel("A"), mask))
+ImageDraw.Draw(glow).ellipse([C - 250, C - 250, C + 250, C + 250], fill=GLOW + (230,))
+icon.alpha_composite(glow.filter(ImageFilter.GaussianBlur(60)))
 
-for r in (150, 260, 370):
-    d.arc([880 - r, 150 - r, 880 + r, 150 + r], start=105, end=165,
-          fill=(120, 50, 200, 255), width=46)
-
-big = fit(art, 640)
-icon.alpha_composite(big, (150, 290))
+big = fit(art, 480)
+icon.alpha_composite(big, ((S - big.width) // 2, (S - big.height) // 2))
 icon.save(APP / "app-icon.png")
