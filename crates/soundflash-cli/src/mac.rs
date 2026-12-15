@@ -42,7 +42,7 @@ pub fn meter(args: TargetArgs, secs: Option<f32>) -> Result<()> {
     let mut last_seq = 0;
     while secs.is_none_or(|s| t0.elapsed().as_secs_f32() < s) {
         sleep(Duration::from_millis(100));
-        let (level, seq) = slot.load();
+        let (level, seq) = slot.take();
         let rms = to_dbfs(level.rms);
         let filled = ((rms - FLOOR_DB) / -FLOOR_DB * BAR as f32).clamp(0.0, BAR as f32) as usize;
         println!(

@@ -33,6 +33,8 @@ mod ffi {
     extern "C" {
         pub fn sf_list_processes(out: *mut SfProcInfo, max_count: c_int) -> c_int;
         pub fn sf_list_apps(out: *mut SfProcInfo, max_count: c_int) -> c_int;
+        pub fn sf_is_app_running(bundle_id: *const c_char) -> c_int;
+        pub fn sf_is_playing(bundle_id: *const c_char) -> c_int;
         pub fn sf_tap_start(
             bundle_id: *const c_char,
             pid: i32,
@@ -92,6 +94,29 @@ pub fn list_processes() -> Vec<AudioProcess> {
 /// Running regular (Dock) apps. `is_running_output` includes helpers.
 pub fn list_apps() -> Vec<AudioProcess> {
     list_with(ffi::sf_list_apps)
+}
+
+/// True if an app with this bundle ID is running, menu bar apps included.
+pub fn is_app_running(bundle_id: &str) -> bool {
+    let Ok(id) = CString::new(bundle_id) else {
+        return false;
+    };
+    // SAFETY: id is a valid C string for the call.
+    unsafe { ffi::sf_is_app_running(id.as_ptr()) != 0 }
+}
+
+/// True if the target is sending audio to an output right now.
+pub fn is_playing(target: &Target) -> bool {
+    let id = match target {
+        Target::AllAudio => None,
+        Target::MacBundle { bundle_id } => match CString::new(bundle_id.as_str()) {
+            Ok(id) => Some(id),
+            Err(_) => return false,
+        },
+        Target::WinExe { .. } => return false,
+    };
+    // SAFETY: the pointer is NULL or a valid C string for the call.
+    unsafe { ffi::sf_is_playing(id.as_ref().map_or(ptr::null(), |i| i.as_ptr())) != 0 }
 }
 
 fn list_with(f: unsafe extern "C" fn(*mut ffi::SfProcInfo, c_int) -> c_int) -> Vec<AudioProcess> {

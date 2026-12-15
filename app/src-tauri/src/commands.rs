@@ -110,10 +110,16 @@ pub fn test_flash(state: State<AppState>) {
 #[tauri::command]
 pub fn open_permission_settings() -> Result<(), String> {
     std::process::Command::new("open")
-        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture")
+        // "System Audio Recording Only" is a section of this pane
+        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn set_pinned(pinned: bool) {
+    tray::set_pinned(pinned);
 }
 
 #[tauri::command]

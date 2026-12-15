@@ -26,6 +26,8 @@ interface Status {
   error: string | null;
   enabled: boolean;
   devices: number;
+  maybe_no_permission: boolean;
+  blink1control_running: boolean;
 }
 
 interface TargetInfo {
@@ -48,6 +50,7 @@ function el<T extends HTMLElement>(id: string): T {
 
 const ui = {
   enabled: el<HTMLInputElement>("enabled"),
+  pin: el<HTMLInputElement>("pin"),
   state: el<HTMLElement>("state"),
   warnings: el<HTMLUListElement>("warnings"),
   targets: el<HTMLElement>("targets"),
@@ -176,10 +179,22 @@ function renderStatus(st: Status) {
 
 function renderWarnings(st: Status) {
   const warnings: { text: string; permission?: boolean }[] = [];
+  const howToAllow =
+    'In Privacy Settings, under "System Audio Recording Only", turn on blink1-soundflash. Then quit and reopen it.';
   if (st.enabled && st.error) {
     warnings.push({
-      text: `Can't listen to sound: ${st.error}. blink1-soundflash may need permission to record system audio.`,
+      text: `Can't listen to sound: ${st.error}. blink1-soundflash may need permission to record system audio. ${howToAllow}`,
       permission: true,
+    });
+  } else if (st.enabled && st.maybe_no_permission) {
+    warnings.push({
+      text: `Sound is playing, but blink1-soundflash can't hear it. It probably needs permission to record system audio. ${howToAllow}`,
+      permission: true,
+    });
+  }
+  if (st.blink1control_running) {
+    warnings.push({
+      text: "Blink1Control2 is also running. Both apps set the blink(1) color, so flashes may look wrong. Quit Blink1Control2 while you use this app.",
     });
   }
   if (actionError) warnings.push({ text: actionError });
@@ -231,6 +246,7 @@ async function init() {
   window.addEventListener("focus", () => void refreshTargets());
 
   ui.enabled.addEventListener("change", () => void save({ enabled: ui.enabled.checked }));
+  ui.pin.addEventListener("change", () => void invoke("set_pinned", { pinned: ui.pin.checked }));
   ui.threshold.addEventListener("input", () => {
     void save({ threshold_db: Number(ui.threshold.value) });
   });

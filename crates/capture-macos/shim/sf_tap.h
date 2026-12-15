@@ -36,6 +36,14 @@ int sf_list_processes(sf_proc_info *out, int max_count);
 // is_running_output covers the app's helper processes too.
 int sf_list_apps(sf_proc_info *out, int max_count);
 
+// 1 if an app with this bundle ID is running (any kind, incl. menu bar
+// only apps).
+int sf_is_app_running(const char *bundle_id);
+
+// 1 if an audio process is running output right now: one of this app's
+// (helpers included), or with NULL any process but our own.
+int sf_is_playing(const char *bundle_id);
+
 // Taps every process whose bundle ID is bundle_id or starts with
 // "<bundle_id>." (helpers). With bundle_id NULL, taps the process `pid`,
 // or all system audio if pid <= 0.

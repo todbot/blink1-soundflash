@@ -7,6 +7,7 @@ use blink1_hid::{Blink1Manager, LedCommand};
 use serde::Serialize;
 use soundflash_core::{AudioLevelSource, Engine, LedOut, Settings, Status};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -17,12 +18,20 @@ pub const POPOVER: &str = "popover";
 const STATUS_FAST: Duration = Duration::from_millis(33);
 const STATUS_SLOW: Duration = Duration::from_millis(500);
 const TRAY_BLINK: Duration = Duration::from_millis(250);
+const HEALTH_CHECK: Duration = Duration::from_secs(1);
+/// Silence this long while the target is playing suggests the audio
+/// capture permission is missing: a denied tap reports no error, only
+/// silence.
+const DEAF_AFTER: Duration = Duration::from_secs(10);
+const BLINK1CONTROL2: &str = "com.thingm.blink1control2";
 
 pub struct AppState {
     pub engine: Engine,
     pub blink1: Option<Arc<Blink1Manager>>,
     pub settings: Mutex<Settings>,
     pub settings_path: PathBuf,
+    pub maybe_no_permission: AtomicBool,
+    pub blink1control_running: AtomicBool,
 }
 
 impl AppState {
@@ -35,6 +44,8 @@ impl AppState {
             status: self.engine.status(),
             enabled: self.settings().enabled,
             devices: self.blink1.as_ref().map_or(0, |b| b.device_count()),
+            maybe_no_permission: self.maybe_no_permission.load(Ordering::Relaxed),
+            blink1control_running: self.blink1control_running.load(Ordering::Relaxed),
         }
     }
 }
@@ -45,6 +56,49 @@ pub struct AppStatus {
     pub status: Status,
     pub enabled: bool,
     pub devices: usize,
+    pub maybe_no_permission: bool,
+    /// Blink1Control2 drives the same LEDs, so the two apps fight.
+    pub blink1control_running: bool,
+}
+
+/// Watches for "capturing, target is playing, yet we hear nothing".
+#[derive(Default)]
+struct Health {
+    last_check: Option<Instant>,
+    /// Any sound at all proves the permission is granted.
+    heard_sound: bool,
+    deaf_since: Option<Instant>,
+}
+
+impl Health {
+    fn update(&mut self, state: &AppState, status: &Status) {
+        if status.level_db > soundflash_core::level::DB_FLOOR {
+            self.heard_sound = true;
+        }
+        if self.last_check.is_some_and(|t| t.elapsed() < HEALTH_CHECK) {
+            return;
+        }
+        self.last_check = Some(Instant::now());
+
+        let settings = state.settings().clone();
+        let suspect = !self.heard_sound
+            && settings.enabled
+            && status.capturing
+            && capture_macos::is_playing(&settings.target);
+        self.deaf_since = match (suspect, self.deaf_since) {
+            (false, _) => None,
+            (true, None) => Some(Instant::now()),
+            (true, since) => since,
+        };
+        let deaf = self.deaf_since.is_some_and(|t| t.elapsed() >= DEAF_AFTER);
+        if state.maybe_no_permission.swap(deaf, Ordering::Relaxed) != deaf {
+            log::warn!("target is playing but capture is silent (no permission?): {deaf}");
+        }
+        let b1c2 = capture_macos::is_app_running(BLINK1CONTROL2);
+        if state.blink1control_running.swap(b1c2, Ordering::Relaxed) != b1c2 {
+            log::info!("Blink1Control2 running: {b1c2}");
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -85,11 +139,14 @@ fn status_loop(app: AppHandle) {
     let t0 = Instant::now();
     let mut last_emit = t0;
     let mut last_icon = None;
+    let mut health = Health::default();
     loop {
         // hidden, only the tray icon needs service
         let visible = tray::popover_visible();
         sleep(if visible { STATUS_FAST } else { TRAY_BLINK });
-        let status = app.state::<AppState>().status();
+        let state = app.state::<AppState>();
+        health.update(&state, &state.engine.status());
+        let status = state.status();
 
         let interval = if visible { STATUS_FAST } else { STATUS_SLOW };
         if last_emit.elapsed() >= interval {
@@ -133,7 +190,14 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     );
 
     tray::create(app.handle(), settings.enabled)?;
-    app.manage(AppState { engine, blink1, settings: Mutex::new(settings), settings_path });
+    app.manage(AppState {
+        engine,
+        blink1,
+        settings: Mutex::new(settings),
+        settings_path,
+        maybe_no_permission: AtomicBool::new(false),
+        blink1control_running: AtomicBool::new(false),
+    });
 
     let handle = app.handle().clone();
     std::thread::Builder::new()
@@ -175,6 +239,7 @@ fn main() {
             commands::choose_app,
             commands::test_flash,
             commands::open_permission_settings,
+            commands::set_pinned,
             commands::quit,
         ])
         .setup(setup)

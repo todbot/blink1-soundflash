@@ -115,6 +115,15 @@ button:active {
   outline-offset: 1px;
 }
 
+h1[data-tauri-drag-region] {
+  flex: 1;
+  cursor: grab;
+}
+
+.pin {
+  color: var(--muted);
+}
+
 .state {
   padding: 8px 10px;
   border: 2px solid var(--line);

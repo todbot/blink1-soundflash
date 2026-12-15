@@ -3,7 +3,7 @@
 
 use crate::detector::{DetectorState, SoundDetector, Transition};
 use crate::flash::{FlashController, LedOut, Rgb};
-use crate::level::{to_dbfs, LevelSlot, DB_FLOOR};
+use crate::level::{to_dbfs, Level, LevelSlot, DB_FLOOR};
 use crate::settings::Settings;
 use crate::source::{AudioLevelSource, TargetNotRunning};
 use serde::Serialize;
@@ -13,8 +13,8 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 const TICK: Duration = Duration::from_millis(20);
-/// A source that stops delivering buffers (an idle app's tap does) leaves
-/// its last level in the slot, so a level older than this is silence.
+/// With no new buffer for this long, the source has gone quiet (an idle
+/// app's tap delivers nothing at all) and the level is silence.
 const STALE: Duration = Duration::from_millis(150);
 const REARM_DEBOUNCE: Duration = Duration::from_millis(500);
 const RETRY: Duration = Duration::from_secs(2);
@@ -68,6 +68,7 @@ struct Core {
     led: LedSink,
     last_seq: u64,
     last_update: Duration,
+    level: Level,
     last_tick: Duration,
     rearm_at: Option<Duration>,
     waiting: bool,
@@ -85,6 +86,7 @@ impl Core {
             led,
             last_seq: 0,
             last_update: Duration::ZERO,
+            level: Level::default(),
             last_tick: Duration::ZERO,
             rearm_at: Some(Duration::ZERO),
             waiting: false,
@@ -138,18 +140,16 @@ impl Core {
             self.arm(now);
         }
 
-        let (level, seq) = self.slot.load();
+        let (level, seq) = self.slot.take();
+        let capturing = self.source.is_running();
         if seq != self.last_seq {
             self.last_seq = seq;
             self.last_update = now;
+            self.level = level;
+        } else if !capturing || now.saturating_sub(self.last_update) > STALE {
+            self.level = Level::default();
         }
-        let capturing = self.source.is_running();
-        let fresh = capturing && now.saturating_sub(self.last_update) <= STALE;
-        let (level_db, peak_db) = if fresh {
-            (to_dbfs(level.rms), to_dbfs(level.peak))
-        } else {
-            (DB_FLOOR, DB_FLOOR)
-        };
+        let (level_db, peak_db) = (to_dbfs(self.level.rms), to_dbfs(self.level.peak));
 
         if self.settings.enabled {
             match self.detector.update(now, level_db) {

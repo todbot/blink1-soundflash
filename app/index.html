@@ -9,12 +9,17 @@
   <body>
     <main>
       <header>
-        <h1>blink(1) SoundFlash</h1>
+        <h1 data-tauri-drag-region>blink(1) SoundFlash</h1>
         <label class="switch">
           <input type="checkbox" id="enabled" />
           <span>Enabled</span>
         </label>
       </header>
+
+      <label class="pin" title="Don't close this panel when you click another app">
+        <input type="checkbox" id="pin" />
+        Keep this panel open
+      </label>
 
       <p id="state" class="state" role="status" aria-live="polite">Starting…</p>
 

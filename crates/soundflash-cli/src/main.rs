@@ -3,7 +3,7 @@
 use anyhow::{bail, Result};
 use blink1_hid::{Blink1Manager, LedCommand};
 use clap::{Parser, Subcommand};
-use soundflash_core::{FlashConfig, FlashController, LedOut, Pattern, Rgb};
+use soundflash_core::{FlashConfig, FlashController, LedOut, Pattern, Rgb, Settings};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -55,8 +55,11 @@ enum Cmd {
         /// Level in dBFS above which sound counts
         #[arg(long, default_value_t = -45.0, allow_negative_numbers = true)]
         threshold: f32,
+        /// Ignore sounds shorter than this
+        #[arg(long, default_value_t = Settings::default().min_on_ms)]
+        min_on_ms: u32,
         /// Keep flashing through silences shorter than this
-        #[arg(long, default_value_t = 4500)]
+        #[arg(long, default_value_t = Settings::default().hold_ms)]
         hold_ms: u32,
         #[arg(long, default_value = "ffffff")]
         rgb: Rgb,
@@ -92,9 +95,10 @@ fn main() -> Result<()> {
         #[cfg(target_os = "macos")]
         Cmd::Meter { target, secs } => mac::meter(target, secs),
         #[cfg(target_os = "macos")]
-        Cmd::Run { target, threshold, hold_ms, rgb, pattern, secs } => {
-            let settings = soundflash_core::Settings {
+        Cmd::Run { target, threshold, min_on_ms, hold_ms, rgb, pattern, secs } => {
+            let settings = Settings {
                 threshold_db: threshold,
+                min_on_ms,
                 hold_ms,
                 color: rgb,
                 pattern,

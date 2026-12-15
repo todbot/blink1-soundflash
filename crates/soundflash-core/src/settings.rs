@@ -28,7 +28,7 @@ impl Default for Settings {
             target: Target::AllAudio,
             target_name: String::new(),
             threshold_db: -45.0,
-            min_on_ms: 80,
+            min_on_ms: 0,
             hold_ms: 4500,
             pattern: Pattern::Strobe,
             color: Rgb::WHITE,

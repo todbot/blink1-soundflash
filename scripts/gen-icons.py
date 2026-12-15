@@ -1,79 +1,87 @@
 #!/usr/bin/env python3
-"""Draw the placeholder tray icons and app icon source (needs Pillow).
+"""Build the tray icons and the app icon source from the blink(1) drawing
+(app/art/blink1.png, the Blink1Control2 icon). Needs Pillow.
 
-Tray icons are macOS template images: black + alpha, 22 pt at 2x.
-After changing the app icon, run in app/:  cargo tauri icon app-icon.png
+Tray icons are macOS template images: only alpha matters, 22 pt at 2x.
+After running this, regenerate the app icon set in app/:
+    cargo tauri icon app-icon.png
 """
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 APP = Path(__file__).resolve().parent.parent / "app"
 ICONS = APP / "src-tauri" / "icons"
-SS = 8  # supersample, for antialiasing
-BLACK = (0, 0, 0, 255)
-CLEAR = (0, 0, 0, 0)
+TRAY = 44
+BLACK = (0, 0, 0)
+
+art = Image.open(APP / "art" / "blink1.png").convert("RGBA")
+art = art.crop(art.getbbox())
 
 
-def canvas(size):
-    img = Image.new("RGBA", (size * SS, size * SS), CLEAR)
-    return img, ImageDraw.Draw(img)
+def fit(img, box):
+    w, h = img.size
+    scale = min(box / w, box / h)
+    return img.resize((round(w * scale), round(h * scale)), Image.LANCZOS)
 
 
-def save(img, size, path):
-    img.resize((size, size), Image.LANCZOS).save(path)
+def template(alpha):
+    """Black image with the given alpha, centered on a tray-sized canvas."""
+    small = fit(alpha, TRAY - 2)
+    out = Image.new("RGBA", (TRAY, TRAY), (0, 0, 0, 0))
+    layer = Image.new("RGBA", small.size, BLACK + (255,))
+    layer.putalpha(small)
+    out.alpha_composite(layer, ((TRAY - small.width) // 2, (TRAY - small.height) // 2))
+    return out
 
 
-def disc(d, cx, cy, r, **kw):
-    d.ellipse([(cx - r) * SS, (cy - r) * SS, (cx + r) * SS, (cy + r) * SS], **kw)
+def scale_alpha(img, k):
+    out = img.copy()
+    out.putalpha(img.getchannel("A").point(lambda a: round(a * k)))
+    return out
 
 
-def tray(name, draw):
-    img, d = canvas(44)
-    draw(d)
-    save(img, 44, ICONS / f"tray-{name}.png")
+shape = art.getchannel("A")
+dark = art.convert("L").point(lambda v: 255 - v)
+# The drawing's outlines are hairlines at tray size, so fatten them.
+lines = dark.point(lambda v: 255 if v > 190 else 0).filter(ImageFilter.MaxFilter(13))
+fills = dark.point(lambda v: round(v * 0.55))
+outline = ImageChops.multiply(ImageChops.lighter(lines, fills), shape)
 
+listening = template(outline)
+sound = template(shape)
+off = scale_alpha(listening, 0.4)
 
-def ring(d, r=15, w=3):
-    disc(d, 22, 22, r, outline=BLACK, width=w * SS)
-
-
-def idle(d):
-    ring(d)
-
-
-def listening(d):
-    ring(d)
-    disc(d, 22, 22, 6, fill=BLACK)
-
-
-def sound(d):
-    disc(d, 22, 22, 19, fill=BLACK)
-
-
-def sound_alt(d):
-    ring(d, r=19, w=3)
-    disc(d, 22, 22, 11, fill=BLACK)
-
-
-def warning(d):
-    pts = [(22, 4), (41, 38), (3, 38)]
-    d.polygon([(x * SS, y * SS) for x, y in pts], fill=BLACK)
-    d.rounded_rectangle([20 * SS, 15 * SS, 24 * SS, 28 * SS], radius=2 * SS, fill=CLEAR)
-    disc(d, 22, 33, 2.4, fill=CLEAR)
-
-
-def app_icon():
-    size = 1024
-    img = Image.new("RGBA", (size, size), CLEAR)
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle([64, 64, 960, 960], radius=200, fill=(24, 26, 32, 255))
-    for r, g in [(330, 60), (260, 105), (190, 175), (130, 255)]:
-        d.ellipse([512 - r, 512 - r, 512 + r, 512 + r], fill=(g, g, g, 255))
-    img.save(APP / "app-icon.png")
-
+warning = scale_alpha(listening, 0.45)
+d = ImageDraw.Draw(warning)
+d.polygon([(30, 18), (44, 43), (16, 43)], fill=(0, 0, 0, 0))  # clear a gap
+d.polygon([(30, 22), (41, 41), (19, 41)], fill=BLACK + (255,))
+d.rectangle([29, 28, 31, 35], fill=(0, 0, 0, 0))
+d.rectangle([29, 37, 31, 39], fill=(0, 0, 0, 0))
 
 ICONS.mkdir(parents=True, exist_ok=True)
-for name, fn in [("idle", idle), ("listening", listening), ("sound", sound),
-                 ("sound-alt", sound_alt), ("warning", warning)]:
-    tray(name, fn)
-app_icon()
+listening.save(ICONS / "tray-listening.png")
+sound.save(ICONS / "tray-sound.png")
+listening.save(ICONS / "tray-sound-alt.png")
+off.save(ICONS / "tray-idle.png")
+warning.save(ICONS / "tray-warning.png")
+
+# App icon: the blink(1) lit up, with sound waves arriving at it.
+S = 1024
+icon = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+d = ImageDraw.Draw(icon)
+d.rounded_rectangle([64, 64, 960, 960], radius=200, fill=(246, 246, 248, 255))
+
+glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+ImageDraw.Draw(glow).ellipse([70, 150, 690, 770], fill=(255, 200, 0, 235))
+glow = glow.filter(ImageFilter.GaussianBlur(70))
+mask = Image.new("L", (S, S), 0)
+ImageDraw.Draw(mask).rounded_rectangle([64, 64, 960, 960], radius=200, fill=255)
+icon.paste(glow, (0, 0), ImageChops.multiply(glow.getchannel("A"), mask))
+
+for r in (150, 260, 370):
+    d.arc([880 - r, 150 - r, 880 + r, 150 + r], start=105, end=165,
+          fill=(0, 105, 230, 255), width=46)
+
+big = fit(art, 640)
+icon.alpha_composite(big, (150, 290))
+icon.save(APP / "app-icon.png")

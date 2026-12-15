@@ -8,7 +8,9 @@ pub const HYSTERESIS_DB: f32 = 6.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DetectorParams {
     pub threshold_db: f32,
-    /// Sound shorter than this is ignored (clicks).
+    /// Sound shorter than this is ignored. Zero by default: what the
+    /// level meter shows crossing the threshold must flash, and short
+    /// alert sounds (the system beep) are over within 80 ms.
     pub min_on: Duration,
     /// Silence shorter than this doesn't end the event (ring cadence gaps).
     pub hold: Duration,
@@ -18,7 +20,7 @@ impl Default for DetectorParams {
     fn default() -> Self {
         Self {
             threshold_db: -45.0,
-            min_on: Duration::from_millis(80),
+            min_on: Duration::ZERO,
             hold: Duration::from_millis(4500),
         }
     }
@@ -126,6 +128,10 @@ mod tests {
     const LOUD: f32 = -30.0;
     const SILENT: f32 = -100.0;
 
+    fn min_on_80() -> DetectorParams {
+        DetectorParams { min_on: Duration::from_millis(80), ..Default::default() }
+    }
+
     struct Sim {
         det: SoundDetector,
         t_ms: u64,
@@ -155,8 +161,8 @@ mod tests {
     }
 
     #[test]
-    fn rejects_click() {
-        let mut s = Sim::new(DetectorParams::default());
+    fn min_on_rejects_click() {
+        let mut s = Sim::new(min_on_80());
         s.feed(500, SILENT).feed(40, LOUD).feed(3000, SILENT);
         assert!(s.events.is_empty());
         assert_eq!(s.det.state(), DetectorState::Idle);
@@ -164,7 +170,7 @@ mod tests {
 
     #[test]
     fn starts_after_min_on_and_stops_after_hold() {
-        let mut s = Sim::new(DetectorParams::default());
+        let mut s = Sim::new(min_on_80());
         s.feed(100, SILENT).feed(500, LOUD).feed(6000, SILENT);
         // sound 100..600 ms: start at 100+80, stop at 600+4500
         assert_eq!(s.events, vec![(180, Started), (5100, Stopped)]);
@@ -220,10 +226,9 @@ mod tests {
     }
 
     #[test]
-    fn zero_min_on_starts_immediately() {
-        let params = DetectorParams { min_on: Duration::ZERO, ..Default::default() };
-        let mut s = Sim::new(params);
-        s.feed(100, SILENT).feed(20, LOUD);
-        assert_eq!(s.events, vec![(100, Started)]);
+    fn by_default_one_loud_reading_starts() {
+        let mut s = Sim::new(DetectorParams::default());
+        s.feed(100, SILENT).feed(20, LOUD).feed(6000, SILENT);
+        assert_eq!(s.events, vec![(100, Started), (4620, Stopped)]);
     }
 }

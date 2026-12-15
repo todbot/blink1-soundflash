@@ -80,10 +80,19 @@ PATH="$(dirname "$(rustup which rustc)"):$PATH" \
 ## Capture facts (measured, macOS 27.2)
 
 - The aggregate device holds only the tap (no output sub-device, unlike
-  AudioCap) so a headset/USB mic can't leak into the level.
-- A per-app tap delivers no buffers at all while that app is not doing
-  audio IO. The `LevelSlot` then keeps its last value, so readers must
-  treat an unchanged update count as silence.
+  AudioCap) so a headset/USB mic can't leak into the level. Adding the
+  output sub-device was tried: it changes nothing below.
+- A tap delivers no buffers at all while nothing it covers is playing
+  (per-app and global alike). The engine treats "no new buffer" as
+  silence.
+- Cold start: the very first sound after a tap starts is missed if it
+  is short (system beep, 0.5 s). Later sounds are caught, even after
+  20 s of silence, though their first few ms can be clipped.
+- Buffers arrive about 100/s, the engine ticks at 50 Hz, so `LevelSlot`
+  keeps the loudest buffer between reads (`take`). A latest-value slot
+  missed short beeps.
+- Asking for a larger IO buffer (2048 frames) cut the rate to ~23/s
+  but did not lower CPU. Removed.
 - `afplay -v 0.05` (-26 dB) reads about -46 dBFS RMS. Whether the
   tap is pre or post system volume / mute is not yet checked.
 
@@ -97,6 +106,13 @@ PATH="$(dirname "$(rustup which rustc)"):$PATH" \
   changed. The list changes whenever any app starts or stops audio.
 - Wake from sleep is detected by a late engine tick, not NSWorkspace, so
   it works w/o a main run loop.
+- Default `min_on_ms` is 0, not 80: the meter crossing the marker must
+  flash, and the system beep is over before 80 ms of loud. Tod found
+  `tput bel` moved the bar but did not flash.
+- "Keep this panel open" (not persisted) stops hide-on-blur, so the
+  meter can be watched while using another app. Tod asked for it.
+- Tray and app icons are built from the Blink1Control2 blink(1) drawing
+  (`app/art/blink1.png`) by `scripts/gen-icons.py`.
 - Default `hold_ms` is 4500, not 1500: it must outlast the 4 s gap of a
   2 s on / 4 s off ring. Tod's call.
 - hidapi uses its pure-Rust `windows-native` backend on Windows.
@@ -119,10 +135,20 @@ PATH="$(dirname "$(rustup which rustc)"):$PATH" \
 - M4 mostly done: the app builds signed (ThingM Developer ID, hardened
   runtime), arms capture, flashes on sound. Claude could not see the
   popover, so the UI itself is unreviewed until Tod looks at it.
+- M5 partly done:
+  - `cargo tauri build` makes a signed `.dmg` (arm64 only). Not
+    notarized: Claude is not allowed to read the Apple password from
+    Tod's notes. Tauri notarizes by itself when APPLE_ID,
+    APPLE_PASSWORD and APPLE_TEAM_ID are set.
+  - Missing-permission warning: tested (run the bundle's binary
+    straight from a terminal to get a silent tap).
+  - Blink1Control2 warning (`com.thingm.blink1control2`): written, not
+    tested, the app is not installed on this Mac.
+  - End-user guide in README, text only. It still needs screenshots.
 - Not yet tested: output device switch, sleep / wake, mute / volume,
   multi-channel devices, two blink(1)s, choose-app dialog, launch at
   login, a real VRS app.
-- Not started: M5 (notarized dmg, permission-denied guidance,
-  Blink1Control2 warning, end-user README), all Windows capture.
-- Windows work is parked until the macOS app works (Tod). CI builds and
-  signing in GitHub Actions come later, modelled on Tod's other apps.
+- Not started: all Windows capture, GitHub Actions builds (secrets are
+  set on todbot/blink1-soundflash, Tauri names, model the workflow on
+  ~/projects/tauri/USB_Probester/.github/workflows/build-macos.yml).
+- Windows work is parked until the macOS app works (Tod).

@@ -16,6 +16,8 @@ static TRAY_SEEN: AtomicBool = AtomicBool::new(false);
 static DIALOG_OPEN: AtomicBool = AtomicBool::new(false);
 /// Tracked here so the status loop needn't ask the main thread 30x a second.
 static POPOVER_VISIBLE: AtomicBool = AtomicBool::new(false);
+/// "Keep open": the user wants to watch the meter while using other apps.
+static PINNED: AtomicBool = AtomicBool::new(false);
 static LAST_BLUR_HIDE: Mutex<Option<Instant>> = Mutex::new(None);
 
 pub struct TrayMenu {
@@ -35,7 +37,7 @@ impl Icon {
     pub fn for_status(st: &AppStatus, blink_on: bool) -> Icon {
         if !st.enabled {
             Icon::Off
-        } else if st.status.error.is_some() || st.devices == 0 {
+        } else if st.status.error.is_some() || st.maybe_no_permission || st.devices == 0 {
             Icon::Warning
         } else if st.status.flashing {
             if blink_on {
@@ -162,13 +164,17 @@ fn toggle_popover(app: &AppHandle) {
 }
 
 pub fn hide_popover_on_blur(app: &AppHandle) {
-    if DIALOG_OPEN.load(Ordering::Relaxed) {
+    if DIALOG_OPEN.load(Ordering::Relaxed) || PINNED.load(Ordering::Relaxed) {
         return;
     }
     hide_popover(app);
     if let Ok(mut t) = LAST_BLUR_HIDE.lock() {
         *t = Some(Instant::now());
     }
+}
+
+pub fn set_pinned(pinned: bool) {
+    PINNED.store(pinned, Ordering::Relaxed);
 }
 
 pub fn set_dialog_open(app: &AppHandle, open: bool) {

@@ -124,6 +124,29 @@ int sf_list_apps(sf_proc_info *out, int max_count) {
     }
 }
 
+int sf_is_app_running(const char *bundle_id) {
+    @autoreleasepool {
+        return [NSRunningApplication
+                   runningApplicationsWithBundleIdentifier:@(bundle_id)]
+                   .count > 0;
+    }
+}
+
+int sf_is_playing(const char *bundle_id) {
+    @autoreleasepool {
+        NSString *want = bundle_id ? @(bundle_id) : nil;
+        for (NSNumber *num in process_objects()) {
+            AudioObjectID obj = num.unsignedIntValue;
+            if (!process_is_running_output(obj)) continue;
+            if (want ? bundle_matches(process_bundle_id(obj), want)
+                     : process_pid(obj) != getpid()) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+}
+
 static CATapDescription *tap_description(const char *bundle_id, int32_t pid) {
     if (bundle_id == NULL && pid <= 0) {
         return [[CATapDescription alloc] initStereoGlobalTapButExcludeProcesses:@[]];
@@ -200,14 +223,6 @@ int sf_tap_start(const char *bundle_id, int32_t pid, sf_level_cb cb, void *ctx,
             sf_tap_stop(t);
             return err;
         }
-
-        // Fewer, larger buffers: a level meter doesn't need 100 wake-ups a
-        // second. Best effort, the default size works too.
-        AudioObjectPropertyAddress buf_addr =
-            global_addr(kAudioDevicePropertyBufferFrameSize);
-        UInt32 frames = 2048;
-        AudioObjectSetPropertyData(t->agg_id, &buf_addr, 0, NULL, sizeof(frames),
-                                   &frames);
 
         // NULL queue: the block runs on the real-time IO thread, so it
         // must only do math and call cb.
