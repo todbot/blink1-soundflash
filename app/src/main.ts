@@ -28,6 +28,7 @@ interface Status {
   enabled: boolean;
   devices: number;
   maybe_no_permission: boolean;
+  per_app_supported: boolean;
   blink1control_running: boolean;
 }
 
@@ -42,6 +43,7 @@ interface TargetInfo {
 const DB_MIN = -70;
 const DB_MAX = -10;
 const TARGETS_REFRESH_MS = 2000;
+const IS_MAC = navigator.userAgent.includes("Mac");
 
 function el<T extends HTMLElement>(id: string): T {
   const e = document.getElementById(id);
@@ -193,17 +195,25 @@ function renderWarnings(st: Status) {
   const warnings: { text: string; permission?: boolean }[] = [];
   const howToAllow =
     'In Privacy Settings, under "System Audio Recording Only", turn on blink1-soundflash. Then quit and reopen it.';
-  if (st.enabled && st.error) {
+  if (st.enabled && st.error && IS_MAC) {
     warnings.push({
       text: `Can't listen to sound: ${st.error}. blink1-soundflash may need permission to record system audio. ${howToAllow}`,
       permission: true,
     });
+  } else if (st.enabled && st.error) {
+    warnings.push({ text: `Can't listen to sound: ${st.error}.` });
   } else if (st.enabled && st.maybe_no_permission) {
     warnings.push({
       text: `Sound is playing, but blink1-soundflash can't hear it. It probably needs permission to record system audio. ${howToAllow}`,
       permission: true,
     });
   }
+  if (!st.per_app_supported) {
+    warnings.push({
+      text: "Listening to one app needs Windows 11. On this PC, use All system audio.",
+    });
+  }
+  ui.choose.hidden = !st.per_app_supported;
   if (st.blink1control_running) {
     warnings.push({
       text: "Blink1Control2 is also running. Both apps set the blink(1) color, so flashes may look wrong. Quit Blink1Control2 while you use this app.",

@@ -24,3 +24,6 @@ tauri-plugin-single-instance = "2"
 [target.'cfg(target_os = "macos")'.dependencies]
 capture-macos.workspace = true
 plist = "1"
+
+[target.'cfg(windows)'.dependencies]
+capture-windows.workspace = true

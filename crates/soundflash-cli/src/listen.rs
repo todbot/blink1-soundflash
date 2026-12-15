@@ -1,13 +1,21 @@
+//! Commands that listen to audio: `list`, `meter`, `run`.
+
 use crate::TargetArgs;
-use anyhow::{bail, Result};
+use anyhow::Result;
 use blink1_hid::Blink1Manager;
-use capture_macos::{list_apps, list_processes, MacSource};
 use soundflash_core::{to_dbfs, AudioLevelSource, Engine, LevelSlot, Settings, Target};
 use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "macos")]
+use capture_macos::MacSource as PlatformSource;
+#[cfg(windows)]
+use capture_windows::WinSource as PlatformSource;
+
+#[cfg(target_os = "macos")]
 pub fn list(apps: bool) -> Result<()> {
+    use capture_macos::{list_apps, list_processes};
     let mut procs = if apps { list_apps() } else { list_processes() };
     procs.sort_by_key(|p| (!p.is_running_output, p.bundle_id.clone(), p.pid));
     println!("{:>7}  {:7}  {:40}  {:28}  NAME", "PID", "PLAYING", "BUNDLE ID", "BELONGS TO");
@@ -19,15 +27,46 @@ pub fn list(apps: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn start(source: &mut MacSource, args: &TargetArgs, slot: Arc<LevelSlot>) -> Result<()> {
-    match (&args.bundle, args.pid) {
-        (Some(bundle_id), _) => {
-            source.start(&Target::MacBundle { bundle_id: bundle_id.clone() }, slot)?
+/// Audio sessions on the default output, or with `apps` the deduplicated
+/// list the tray app's picker shows.
+#[cfg(windows)]
+pub fn list(apps: bool) -> Result<()> {
+    if !capture_windows::per_app_supported() {
+        println!("Per-app listening needs Windows 11. Only --all works here.");
+    }
+    println!("{:>7}  {:7}  EXE", "PID", "PLAYING");
+    let yes = |playing: bool| if playing { "yes" } else { "" };
+    if apps {
+        for t in PlatformSource::new().list_targets()? {
+            if let Target::WinExe { exe_name } = &t.target {
+                println!("{:>7}  {:7}  {exe_name}", t.pid.unwrap_or(0), yes(t.is_playing));
+            }
         }
-        (None, Some(pid)) => source.start_pid(pid, slot)?,
-        (None, None) => source.start(&Target::AllAudio, slot)?,
+    } else {
+        for s in capture_windows::list_sessions()? {
+            println!("{:>7}  {:7}  {}", s.pid, yes(s.is_active), s.exe_name);
+        }
     }
     Ok(())
+}
+
+fn app_target(app: &str) -> Target {
+    #[cfg(target_os = "macos")]
+    return Target::MacBundle { bundle_id: app.to_string() };
+    #[cfg(windows)]
+    return Target::WinExe { exe_name: app.to_string() };
+}
+
+fn start(source: &mut PlatformSource, args: &TargetArgs, slot: Arc<LevelSlot>) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    if let (None, Some(pid)) = (&args.app, args.pid) {
+        source.start_pid(pid, slot)?;
+        return Ok(());
+    }
+    match &args.app {
+        Some(app) => source.start(&app_target(app), slot),
+        None => source.start(&Target::AllAudio, slot),
+    }
 }
 
 pub fn meter(args: TargetArgs, secs: Option<f32>) -> Result<()> {
@@ -35,7 +74,7 @@ pub fn meter(args: TargetArgs, secs: Option<f32>) -> Result<()> {
     const FLOOR_DB: f32 = -80.0;
 
     let slot = Arc::new(LevelSlot::new());
-    let mut source = MacSource::new();
+    let mut source = PlatformSource::new();
     start(&mut source, &args, slot.clone())?;
     println!("    RMS    PEAK  (dBFS)   BUFFERS/s");
 
@@ -59,16 +98,19 @@ pub fn meter(args: TargetArgs, secs: Option<f32>) -> Result<()> {
 }
 
 pub fn run(args: TargetArgs, mut settings: Settings, secs: Option<f32>) -> Result<()> {
-    settings.target = match (args.bundle, args.pid) {
-        (Some(bundle_id), _) => Target::MacBundle { bundle_id },
-        (None, Some(_)) => bail!("run takes --bundle or --all, not --pid"),
-        (None, None) => Target::AllAudio,
+    #[cfg(target_os = "macos")]
+    if args.pid.is_some() {
+        anyhow::bail!("run takes --app or --all, not --pid");
+    }
+    settings.target = match &args.app {
+        Some(app) => app_target(app),
+        None => Target::AllAudio,
     };
 
     let blink1 = Arc::new(Blink1Manager::new()?);
     let sink = blink1.clone();
     let engine = Engine::start(
-        Box::new(MacSource::new()),
+        Box::new(PlatformSource::new()),
         settings,
         Box::new(move |out| {
             log::debug!("led {:?} fade {} ms", out.rgb, out.fade_ms);

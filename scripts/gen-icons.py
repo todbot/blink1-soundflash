@@ -65,6 +65,39 @@ listening.save(ICONS / "tray-sound-alt.png")
 off.save(ICONS / "tray-idle.png")
 warning.save(ICONS / "tray-warning.png")
 
+# Windows tray icons: the taskbar can be dark or light and has no
+# template images, so these are in color.
+WIN = 32
+ORANGE = (255, 130, 20, 255)
+
+
+def win_canvas():
+    return Image.new("RGBA", (WIN, WIN), (0, 0, 0, 0))
+
+
+def win_art(box=WIN):
+    out = win_canvas()
+    small = fit(art, box)
+    out.alpha_composite(small, ((WIN - small.width) // 2, (WIN - small.height) // 2))
+    return out
+
+
+win_listening = win_art()
+win_sound = win_canvas()
+ImageDraw.Draw(win_sound).ellipse([0, 0, WIN - 1, WIN - 1], fill=ORANGE)
+win_sound.alpha_composite(win_art(26))
+win_warning = scale_alpha(win_listening, 0.55)
+d = ImageDraw.Draw(win_warning)
+d.polygon([(21, 13), (31, 31), (11, 31)], fill=(255, 200, 0, 255), outline=BLACK + (255,))
+d.rectangle([20, 19, 21, 25], fill=BLACK + (255,))
+d.rectangle([20, 27, 21, 28], fill=BLACK + (255,))
+
+win_listening.save(ICONS / "tray-win-listening.png")
+win_sound.save(ICONS / "tray-win-sound.png")
+win_listening.save(ICONS / "tray-win-sound-alt.png")
+scale_alpha(win_listening, 0.4).save(ICONS / "tray-win-idle.png")
+win_warning.save(ICONS / "tray-win-warning.png")
+
 # App icon: the blink(1) lit up, with sound waves arriving at it.
 S = 1024
 icon = Image.new("RGBA", (S, S), (0, 0, 0, 0))

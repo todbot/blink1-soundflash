@@ -14,3 +14,6 @@ soundflash-core.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 capture-macos.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+capture-windows.workspace = true

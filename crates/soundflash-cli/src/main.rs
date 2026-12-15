@@ -7,8 +7,7 @@ use soundflash_core::{FlashConfig, FlashController, LedOut, Pattern, Rgb, Settin
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-#[cfg(target_os = "macos")]
-mod mac;
+mod listen;
 
 #[derive(Parser)]
 #[command(version, about = "blink1-soundflash dev harness")]
@@ -31,15 +30,13 @@ enum Cmd {
         #[arg(long, default_value = "strobe")]
         pattern: Pattern,
     },
-    /// List processes known to the audio system
-    #[cfg(target_os = "macos")]
+    /// List the apps or processes known to the audio system
     List {
         /// Only running apps, as the tray app's picker shows them
         #[arg(long)]
         apps: bool,
     },
     /// Print the audio level of an app, or of all audio
-    #[cfg(target_os = "macos")]
     Meter {
         #[command(flatten)]
         target: TargetArgs,
@@ -48,7 +45,6 @@ enum Cmd {
         secs: Option<f32>,
     },
     /// Flash the blink(1)s while an app, or anything, makes sound
-    #[cfg(target_os = "macos")]
     Run {
         #[command(flatten)]
         target: TargetArgs,
@@ -71,17 +67,18 @@ enum Cmd {
     },
 }
 
-#[cfg(target_os = "macos")]
 #[derive(clap::Args)]
 #[group(required = true, multiple = false)]
 struct TargetArgs {
-    /// App bundle ID, e.g. com.apple.Music
-    #[arg(long)]
-    bundle: Option<String>,
+    /// The app: a bundle ID on macOS (com.apple.Music), an exe name on
+    /// Windows (ntouch.exe)
+    #[arg(long, visible_alias = "bundle", visible_alias = "exe")]
+    app: Option<String>,
     /// All system audio
     #[arg(long)]
     all: bool,
     /// One process by pid (dev aid, for tools without a bundle ID)
+    #[cfg(target_os = "macos")]
     #[arg(long)]
     pid: Option<i32>,
 }
@@ -90,11 +87,8 @@ fn main() -> Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     match Cli::parse().cmd {
         Cmd::Blink { rgb, count, pattern } => blink(rgb, count, pattern),
-        #[cfg(target_os = "macos")]
-        Cmd::List { apps } => mac::list(apps),
-        #[cfg(target_os = "macos")]
-        Cmd::Meter { target, secs } => mac::meter(target, secs),
-        #[cfg(target_os = "macos")]
+        Cmd::List { apps } => listen::list(apps),
+        Cmd::Meter { target, secs } => listen::meter(target, secs),
         Cmd::Run { target, threshold, min_on_ms, hold_ms, rgb, pattern, secs } => {
             let settings = Settings {
                 threshold_db: threshold,
@@ -104,7 +98,7 @@ fn main() -> Result<()> {
                 pattern,
                 ..Default::default()
             };
-            mac::run(target, settings, secs)
+            listen::run(target, settings, secs)
         }
     }
 }

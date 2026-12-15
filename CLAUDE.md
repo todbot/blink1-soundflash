@@ -29,10 +29,11 @@ anything surprising.
 - `crates/soundflash-cli` — dev harness: `blink`, `list`, `meter`, `run`
 - `app/` — Tauri v2 tray app, vanilla TS + Vite. Rust in
   `app/src-tauri/src`: `main.rs` (state, status loop), `tray.rs`,
-  `commands.rs`
+  `commands.rs`, `platform.rs` (every macOS / Windows difference)
 - `scripts/dev-run.sh` — run the CLI as its own app (see TCC below)
 - `scripts/gen-icons.py` — placeholder tray + app icons
-- `crates/capture-windows` — WASAPI loopback, not started
+- `crates/capture-windows` — WASAPI loopback: endpoint (all audio) and
+  process loopback (per app). One thread per capture owns all COM.
 
 The app is a workspace member but not a default member, because it
 needs `app/dist` to compile. Plain `cargo test` covers the crates;
@@ -96,6 +97,35 @@ PATH="$(dirname "$(rustup which rustc)"):$PATH" \
   but did not lower CPU. Removed.
 - `afplay -v 0.05` (-26 dB) reads about -46 dBFS RMS. Whether the
   tap is pre or post system volume / mute is not yet checked.
+
+## Windows
+
+- Dev box: Parallels VM "Windows 11 Arm64" (native Rust, Node, tauri-cli,
+  WebView2). No shared folder: source is copied in by serving a tarball
+  on the Parallels host address (10.211.55.2) and `curl` in the VM, into
+  `C:\Users\tod\soundflash-dev`. `prlctl exec ... --current-user` runs
+  commands; it blocks until every child exits, so start the app with
+  PowerShell `Start-Process`. `prlctl capture` grabs the VM screen.
+- Plain `cargo build` of the app is a *dev* build that loads the UI from
+  the Vite dev server (blank w/o it). Use `cargo tauri build --debug
+  --no-bundle` to test.
+- Per-app = process loopback of the *top* process of each running
+  instance of the exe (children included), one capture each, all writing
+  the same LevelSlot. Re-arms when the set of instances changes.
+- A tap delivers no packets while nothing plays, as on macOS. Silence
+  from 16-bit process loopback is +-1 LSB dither; treated as 0.
+- No permission needed, so no "can't hear" warning there.
+- COM: Tauri command threads are already apartment-threaded, so
+  `ComGuard` accepts RPC_E_CHANGED_MODE.
+- The app's own loopback shows as a playing audio session; the picker
+  filters out our own process tree.
+- Tray icons are color PNGs (`tray-win-*.png`): no template images, and
+  the taskbar may be dark or light.
+- Popover: `Position::TrayCenter` means *above* the icon (falls back to
+  below when no room), so it serves both OSes. `TrayBottomCenter` hung
+  the window below the taskbar, off screen (Tod saw this).
+- The app picker lists apps with an audio session, so an app that has
+  not made sound yet is missing: use "Choose app...".
 
 ## Deviations from the spec doc
 
@@ -178,5 +208,10 @@ PATH="$(dirname "$(rustup which rustc)"):$PATH" \
   not the app's WebKit. The tray images are the real icon PNGs on a
   light tile. Missing: the macOS permission prompt and the menu bar.
   Replace with real screenshots when Tod takes some.
-- Not started: all Windows capture.
-- Windows work is parked until the macOS app works (Tod).
+- Windows: capture (all audio + per app) works in the VM via the CLI;
+  45 tests pass there; the tray app builds, runs and reacts to sound;
+  `cargo tauri build` makes an NSIS installer (arm64 in the VM).
+  Not yet done or seen: a real blink(1) with the Windows app, tray icon
+  look, popover position after the TrayCenter fix, "Choose app...",
+  autostart, running the installer, Windows 10 (all-audio only),
+  `.github/workflows/build-windows.yml` (x64, Azure signing; never run).

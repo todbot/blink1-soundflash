@@ -1,5 +1,5 @@
 use crate::tray::{self, TrayMenu};
-use crate::{platform_source, save_settings, AppState, AppStatus};
+use crate::{platform, save_settings, AppState, AppStatus};
 use serde::Serialize;
 use soundflash_core::{Settings, Target, TargetInfo};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -61,7 +61,7 @@ pub fn set_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
 
 #[tauri::command]
 pub fn list_targets() -> Result<Vec<TargetInfo>, String> {
-    platform_source().list_targets().map_err(|e| e.to_string())
+    platform::source().list_targets().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -71,8 +71,8 @@ pub async fn choose_app(app: AppHandle) -> Result<Option<ChosenApp>, String> {
         .dialog()
         .file()
         .set_title("Choose the app to listen to")
-        .set_directory("/Applications")
-        .add_filter("Applications", &["app"])
+        .set_directory(platform::APP_DIALOG_DIR)
+        .add_filter(platform::APP_DIALOG_FILTER.0, platform::APP_DIALOG_FILTER.1)
         .blocking_pick_file();
     tray::set_dialog_open(&app, false);
 
@@ -80,26 +80,8 @@ pub async fn choose_app(app: AppHandle) -> Result<Option<ChosenApp>, String> {
         return Ok(None);
     };
     let path = picked.into_path().map_err(|e| e.to_string())?;
-    chosen_app(&path).map(Some)
-}
-
-#[cfg(target_os = "macos")]
-fn chosen_app(app_path: &std::path::Path) -> Result<ChosenApp, String> {
-    let info = plist::Value::from_file(app_path.join("Contents/Info.plist"))
-        .map_err(|e| format!("can't read that app's Info.plist: {e}"))?;
-    let get = |key: &str| {
-        info.as_dictionary()
-            .and_then(|d| d.get(key))
-            .and_then(|v| v.as_string())
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-    };
-    let bundle_id = get("CFBundleIdentifier").ok_or("that app has no bundle identifier")?;
-    let display_name = get("CFBundleDisplayName")
-        .or_else(|| get("CFBundleName"))
-        .or_else(|| app_path.file_stem().map(|s| s.to_string_lossy().into_owned()))
-        .unwrap_or_else(|| bundle_id.clone());
-    Ok(ChosenApp { target: Target::MacBundle { bundle_id }, display_name })
+    let chosen = platform::chosen_app(&path)?;
+    Ok(Some(ChosenApp { target: chosen.target, display_name: chosen.display_name }))
 }
 
 #[tauri::command]
@@ -109,12 +91,7 @@ pub fn test_flash(state: State<AppState>) {
 
 #[tauri::command]
 pub fn open_permission_settings() -> Result<(), String> {
-    std::process::Command::new("open")
-        // "System Audio Recording Only" is a section of this pane
-        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    platform::open_permission_settings()
 }
 
 #[tauri::command]

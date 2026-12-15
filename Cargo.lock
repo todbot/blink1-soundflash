@@ -327,6 +327,7 @@ dependencies = [
  "anyhow",
  "blink1-hid",
  "capture-macos",
+ "capture-windows",
  "env_logger",
  "log",
  "plist",
@@ -465,6 +466,17 @@ dependencies = [
  "anyhow",
  "cc",
  "soundflash-core",
+]
+
+[[package]]
+name = "capture-windows"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "log",
+ "soundflash-core",
+ "windows",
+ "windows-core",
 ]
 
 [[package]]
@@ -3226,6 +3238,7 @@ dependencies = [
  "anyhow",
  "blink1-hid",
  "capture-macos",
+ "capture-windows",
  "clap",
  "env_logger",
  "log",

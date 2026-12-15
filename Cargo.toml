@@ -21,3 +21,4 @@ serde_json = "1"
 soundflash-core = { path = "crates/soundflash-core" }
 blink1-hid = { path = "crates/blink1-hid" }
 capture-macos = { path = "crates/capture-macos" }
+capture-windows = { path = "crates/capture-windows" }

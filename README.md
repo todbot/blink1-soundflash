@@ -6,7 +6,9 @@ Made for Deaf users of Video Relay Service apps (Sorenson ntouch, Convo,
 ZP, ...): when the app "rings" for an incoming call, every attached
 blink(1) flashes.
 
-Status: early development, macOS only so far. Windows comes later.
+Status: early development. macOS works. Windows is in progress: it
+builds and listens, but has no installer yet (see
+[Windows](#windows-in-progress) below).
 
 Everything the app tells you, it tells you on screen. It never uses
 sound to signal anything.
@@ -117,6 +119,19 @@ not allowed to listen.
 - **It flashes more slowly after a minute**: also on purpose, so a
   stuck sound does not strobe forever.
 
+## Windows (in progress)
+
+Not released yet. What is different from the Mac:
+
+- Windows 11 is needed to listen to one app. On Windows 10 only
+  **All system audio** works.
+- Windows does not ask for any permission.
+- The icon lives in the taskbar's notification area, at the bottom
+  right. It may be hidden behind the small `^` arrow.
+- **Listen to** shows the programs that have already made a sound. If
+  your VRS app is not there yet, use **Choose app...** and pick its
+  `.exe`.
+
 ## Build the app (macOS)
 
 Needs Rust stable, Node, and the Tauri CLI (`cargo install tauri-cli`).
@@ -134,6 +149,18 @@ The build signs with the ThingM Developer ID named in
 The app lives in the menu bar. The first time it listens, macOS asks for
 permission to record system audio. Click the menu bar icon to pick the
 app to listen to and to set the level that counts as a ring.
+
+## Build the app (Windows)
+
+Needs Rust stable (MSVC), Node, and WebView2 (part of Windows 11).
+
+```
+cd app
+npm install
+npm run tauri -- build
+```
+
+The installer lands in `target\release\bundle\nsis\`.
 
 ## Tests
 
@@ -157,7 +184,7 @@ On macOS, see which apps the audio system knows and watch a level meter:
 ```
 cargo run -p soundflash-cli -- list
 scripts/dev-run.sh meter --all
-scripts/dev-run.sh meter --bundle com.apple.Music
+scripts/dev-run.sh meter --app com.apple.Music
 scripts/dev-run.sh run --all
 ```
 
@@ -165,11 +192,21 @@ Use `scripts/dev-run.sh` for anything that listens to audio. macOS only
 asks for the "record system audio" permission when the tool runs as its
 own app; started straight from a terminal it hears silence.
 
+On Windows the same commands run directly, and the app is named by its
+exe:
+
+```
+cargo run -p soundflash-cli -- list
+cargo run -p soundflash-cli -- meter --app ntouch.exe
+cargo run -p soundflash-cli -- run --all
+```
+
 ## Layout
 
 - `crates/soundflash-core` — sound detector, flash patterns, settings
 - `crates/blink1-hid` — blink(1) USB HID driver
 - `crates/capture-macos` — macOS audio capture (Core Audio process taps)
+- `crates/capture-windows` — Windows audio capture (WASAPI loopback)
 - `crates/soundflash-cli` — command-line test tool
 - `app/` — the menu bar app (Tauri)
 

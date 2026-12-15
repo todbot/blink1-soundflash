@@ -51,12 +51,23 @@ impl Icon {
     }
 
     fn image(self) -> Image<'static> {
+        // macOS: black + alpha template images. Windows: color, since
+        // its taskbar may be dark or light.
+        #[cfg(target_os = "macos")]
         let png: &[u8] = match self {
             Icon::Off => include_bytes!("../icons/tray-idle.png"),
             Icon::Listening => include_bytes!("../icons/tray-listening.png"),
             Icon::Sound => include_bytes!("../icons/tray-sound.png"),
             Icon::SoundAlt => include_bytes!("../icons/tray-sound-alt.png"),
             Icon::Warning => include_bytes!("../icons/tray-warning.png"),
+        };
+        #[cfg(windows)]
+        let png: &[u8] = match self {
+            Icon::Off => include_bytes!("../icons/tray-win-idle.png"),
+            Icon::Listening => include_bytes!("../icons/tray-win-listening.png"),
+            Icon::Sound => include_bytes!("../icons/tray-win-sound.png"),
+            Icon::SoundAlt => include_bytes!("../icons/tray-win-sound-alt.png"),
+            Icon::Warning => include_bytes!("../icons/tray-win-warning.png"),
         };
         Image::from_bytes(png).expect("bundled tray icon")
     }
@@ -124,12 +135,14 @@ pub fn show_popover(app: &AppHandle) {
     let Some(win) = app.get_webview_window(POPOVER) else {
         return;
     };
-    let pos = if TRAY_SEEN.load(Ordering::Relaxed) {
-        Position::TrayCenter
+    // TrayCenter is "above the icon, or below it when there's no room
+    // above": right for both the Windows taskbar and the macOS menu bar.
+    // Constrained keeps it on screen when the icon is near an edge.
+    let _ = if TRAY_SEEN.load(Ordering::Relaxed) {
+        win.move_window_constrained(Position::TrayCenter)
     } else {
-        Position::TopRight
+        win.move_window(Position::TopRight)
     };
-    let _ = win.move_window(pos);
     let _ = win.show();
     let _ = win.set_focus();
     POPOVER_VISIBLE.store(true, Ordering::Relaxed);

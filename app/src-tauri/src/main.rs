@@ -1,11 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod platform;
 mod tray;
 
 use blink1_hid::{Blink1Manager, LedCommand};
 use serde::Serialize;
-use soundflash_core::{AudioLevelSource, Engine, LedOut, Settings, Status};
+use soundflash_core::{Engine, LedOut, Settings, Status};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -23,7 +24,7 @@ const HEALTH_CHECK: Duration = Duration::from_secs(1);
 /// capture permission is missing: a denied tap reports no error, only
 /// silence.
 const DEAF_AFTER: Duration = Duration::from_secs(10);
-const BLINK1CONTROL2: &str = "com.thingm.blink1control2";
+
 
 pub struct AppState {
     pub engine: Engine,
@@ -32,6 +33,7 @@ pub struct AppState {
     pub settings_path: PathBuf,
     pub maybe_no_permission: AtomicBool,
     pub blink1control_running: AtomicBool,
+    pub per_app_supported: bool,
 }
 
 impl AppState {
@@ -45,6 +47,7 @@ impl AppState {
             enabled: self.settings().enabled,
             devices: self.blink1.as_ref().map_or(0, |b| b.device_count()),
             maybe_no_permission: self.maybe_no_permission.load(Ordering::Relaxed),
+            per_app_supported: self.per_app_supported,
             blink1control_running: self.blink1control_running.load(Ordering::Relaxed),
         }
     }
@@ -57,6 +60,8 @@ pub struct AppStatus {
     pub enabled: bool,
     pub devices: usize,
     pub maybe_no_permission: bool,
+    /// False on Windows 10: only "all system audio" works there.
+    pub per_app_supported: bool,
     /// Blink1Control2 drives the same LEDs, so the two apps fight.
     pub blink1control_running: bool,
 }
@@ -84,7 +89,7 @@ impl Health {
         let suspect = !self.heard_sound
             && settings.enabled
             && status.capturing
-            && capture_macos::is_playing(&settings.target);
+            && platform::playing_but_maybe_unheard(&settings.target);
         self.deaf_since = match (suspect, self.deaf_since) {
             (false, _) => None,
             (true, None) => Some(Instant::now()),
@@ -94,20 +99,12 @@ impl Health {
         if state.maybe_no_permission.swap(deaf, Ordering::Relaxed) != deaf {
             log::warn!("target is playing but capture is silent (no permission?): {deaf}");
         }
-        let b1c2 = capture_macos::is_app_running(BLINK1CONTROL2);
+        let b1c2 = platform::blink1control_running();
         if state.blink1control_running.swap(b1c2, Ordering::Relaxed) != b1c2 {
             log::info!("Blink1Control2 running: {b1c2}");
         }
     }
 }
-
-#[cfg(target_os = "macos")]
-pub fn platform_source() -> Box<dyn AudioLevelSource> {
-    Box::new(capture_macos::MacSource::new())
-}
-
-#[cfg(not(target_os = "macos"))]
-compile_error!("no audio capture backend for this OS yet");
 
 fn led_command(out: LedOut) -> LedCommand {
     let rgb = [out.rgb.r, out.rgb.g, out.rgb.b];
@@ -179,7 +176,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     };
     let sink = blink1.clone();
     let engine = Engine::start(
-        platform_source(),
+        platform::source(),
         settings.clone(),
         Box::new(move |out| {
             log::debug!("led {:?} fade {} ms", out.rgb, out.fade_ms);
@@ -197,6 +194,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         settings_path,
         maybe_no_permission: AtomicBool::new(false),
         blink1control_running: AtomicBool::new(false),
+        per_app_supported: platform::per_app_supported(),
     });
 
     let handle = app.handle().clone();
