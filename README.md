@@ -50,14 +50,17 @@ If you clicked "Don't Allow" by mistake:
 3. Under **Listen to**, pick your VRS app. If it is not in the list,
    open the VRS app first, or click **Choose app...** and pick it from
    `Applications`.
-4. Click **Test flash**. Your blink(1) should flash for two seconds.
+4. Under **Flash**, click **Test**. Your blink(1) should flash for two seconds.
 5. Make a test call to yourself, so the VRS app rings.
 6. Watch the green bar under **Sound level**. It jumps to the right
    while the app rings.
 7. Drag the blue marker so it sits a little to the left of where the
    bar reaches during a ring. Sound to the right of the marker makes
    the blink(1) flash.
-8. Turn on **Launch at login** if you want it to start with your Mac.
+8. Under **Flash**, pick the pattern and color. **Repeats** sets how
+   many flashes a short sound gives. A long sound, like a ringing
+   call, keeps flashing until it stops, whatever number you pick.
+9. Turn on **Launch at login** if you want it to start with your Mac.
 
 Turn **Keep this panel open** off again and click anywhere else to
 close the panel. The app keeps running.
@@ -65,6 +68,9 @@ close the panel. The app keeps running.
 If picking your VRS app does not work (the bar never moves when it
 rings), pick **All system audio** instead. Then any sound your Mac
 makes will flash the blink(1).
+
+System alert sounds (the short beep many apps share) do not belong to
+any one app. Only **All system audio** catches those.
 
 ## What the menu bar icon means
 

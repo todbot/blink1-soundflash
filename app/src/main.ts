@@ -12,6 +12,7 @@ interface Settings {
   hold_ms: number;
   pattern: "strobe" | "pulse" | "solid";
   color: string;
+  flash_count: number;
   max_flash_secs: number;
   launch_at_login: boolean;
 }
@@ -62,6 +63,8 @@ const ui = {
   thresholdDb: el<HTMLOutputElement>("threshold-db"),
   pattern: el<HTMLSelectElement>("pattern"),
   color: el<HTMLInputElement>("color"),
+  count: el<HTMLSelectElement>("count"),
+  countHint: el<HTMLElement>("count-hint"),
   test: el<HTMLButtonElement>("test"),
   devices: el<HTMLElement>("devices"),
   login: el<HTMLInputElement>("login"),
@@ -103,6 +106,15 @@ function renderSettings() {
   ui.thresholdDb.value = String(Math.round(settings.threshold_db));
   ui.pattern.value = settings.pattern;
   ui.color.value = settings.color.toLowerCase();
+  // solid has no separate flashes to count
+  ui.count.disabled = settings.pattern === "solid";
+  ui.count.value = String(settings.flash_count);
+  ui.countHint.textContent =
+    settings.pattern === "solid"
+      ? "Solid stays lit until the sound stops."
+      : settings.flash_count === 0
+        ? ""
+        : "A short sound gives this many flashes. A long one keeps flashing until it stops.";
   ui.login.checked = settings.launch_at_login;
   renderTargets();
 }
@@ -159,7 +171,7 @@ function renderStatus(st: Status) {
   if (!st.enabled) text = "Off";
   else if (st.flashing) text = "SOUND DETECTED";
   else if (st.error) text = "Can't listen";
-  else if (st.waiting_for_target) text = `Waiting for ${targetName()} to start`;
+  else if (st.waiting_for_target) text = `Waiting for ${targetName()} to play sound`;
   else if (st.capturing) text = `Listening to ${targetName()}`;
   else text = "Starting…";
   if (ui.state.textContent !== text) ui.state.textContent = text;
@@ -254,6 +266,7 @@ async function init() {
     void save({ pattern: ui.pattern.value as Settings["pattern"] });
   });
   ui.color.addEventListener("change", () => void save({ color: ui.color.value }));
+  ui.count.addEventListener("change", () => void save({ flash_count: Number(ui.count.value) }));
   ui.login.addEventListener("change", () => void save({ launch_at_login: ui.login.checked }));
   ui.test.addEventListener("click", () => void invoke("test_flash"));
   ui.quit.addEventListener("click", () => void invoke("quit"));

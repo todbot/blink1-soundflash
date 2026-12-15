@@ -20,6 +20,7 @@ mod ffi {
         pub pid: i32,
         pub bundle_id: [c_char; 256],
         pub name: [c_char; 256],
+        pub owner: [c_char; 256],
         pub is_running_output: u8,
     }
 
@@ -35,6 +36,7 @@ mod ffi {
         pub fn sf_list_apps(out: *mut SfProcInfo, max_count: c_int) -> c_int;
         pub fn sf_is_app_running(bundle_id: *const c_char) -> c_int;
         pub fn sf_is_playing(bundle_id: *const c_char) -> c_int;
+        pub fn sf_matching_pids(bundle_id: *const c_char, out: *mut i32, max: c_int) -> c_int;
         pub fn sf_tap_start(
             bundle_id: *const c_char,
             pid: i32,
@@ -83,6 +85,9 @@ pub struct AudioProcess {
     pub bundle_id: String,
     /// Localized app name, or empty.
     pub name: String,
+    /// Bundle ID of the app macOS holds responsible for this process
+    /// (Safari for its media helper), or empty.
+    pub owner: String,
     pub is_running_output: bool,
 }
 
@@ -132,6 +137,7 @@ fn list_with(f: unsafe extern "C" fn(*mut ffi::SfProcInfo, c_int) -> c_int) -> V
             pid: p.pid,
             bundle_id: c_chars(&p.bundle_id),
             name: c_chars(&p.name),
+            owner: c_chars(&p.owner),
             is_running_output: p.is_running_output != 0,
         })
         .collect()
@@ -208,15 +214,16 @@ fn watch() -> std::sync::MutexGuard<'static, Watch> {
     WATCH.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Pids the shim would tap for this bundle ID. Keep the match rule in
-/// sync with tap_description() in sf_tap.m.
+/// Pids of the audio processes a tap on this app is built from.
 fn matching_pids(bundle_id: &str) -> Vec<i32> {
-    let helper_prefix = format!("{bundle_id}.");
-    let mut pids: Vec<i32> = list_processes()
-        .into_iter()
-        .filter(|p| p.bundle_id == bundle_id || p.bundle_id.starts_with(&helper_prefix))
-        .map(|p| p.pid)
-        .collect();
+    const MAX: usize = 256;
+    let Ok(id) = CString::new(bundle_id) else {
+        return Vec::new();
+    };
+    let mut pids = vec![0i32; MAX];
+    // SAFETY: the shim writes at most MAX pids and returns how many.
+    let n = unsafe { ffi::sf_matching_pids(id.as_ptr(), pids.as_mut_ptr(), MAX as c_int) };
+    pids.truncate(n.clamp(0, MAX as c_int) as usize);
     pids.sort_unstable();
     pids
 }

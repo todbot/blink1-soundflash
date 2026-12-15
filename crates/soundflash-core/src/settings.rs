@@ -17,6 +17,8 @@ pub struct Settings {
     pub hold_ms: u32,
     pub pattern: Pattern,
     pub color: Rgb,
+    /// Flashes per sound for strobe and pulse. 0 = until the sound stops.
+    pub flash_count: u32,
     pub max_flash_secs: u32,
     pub launch_at_login: bool,
 }
@@ -32,6 +34,7 @@ impl Default for Settings {
             hold_ms: 4500,
             pattern: Pattern::Strobe,
             color: Rgb::WHITE,
+            flash_count: 0,
             max_flash_secs: 60,
             launch_at_login: false,
         }
@@ -52,6 +55,7 @@ impl Settings {
             pattern: self.pattern,
             color: self.color,
             max_flash: Duration::from_secs(self.max_flash_secs as u64),
+            min_cycles: self.flash_count,
         }
     }
 }

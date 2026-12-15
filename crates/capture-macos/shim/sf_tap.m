@@ -67,6 +67,41 @@ static BOOL process_is_running_output(AudioObjectID obj) {
     return v != 0;
 }
 
+// Undocumented but long-stable libsystem call: the pid macOS holds
+// responsible for another, e.g. Safari for its WebKit media process.
+extern pid_t responsibility_get_pid_responsible_for_pid(pid_t);
+
+static NSString *owner_bundle_id(pid_t pid) {
+    pid_t owner = responsibility_get_pid_responsible_for_pid(pid);
+    if (owner <= 0) return @"";
+    return [NSRunningApplication runningApplicationWithProcessIdentifier:owner]
+               .bundleIdentifier
+               ?: @"";
+}
+
+// Does this audio process belong to the app `want`? An app's sound often
+// comes from another process: its own helper ("<want>.helper"), or a
+// shared system one that only the responsible pid ties back to it.
+static BOOL process_belongs_to(AudioObjectID obj, NSString *want) {
+    NSString *bid = process_bundle_id(obj);
+    return [bid isEqualToString:want] ||
+           [bid hasPrefix:[want stringByAppendingString:@"."]] ||
+           [owner_bundle_id(process_pid(obj)) isEqualToString:want];
+}
+
+int sf_matching_pids(const char *bundle_id, int32_t *out, int max_count) {
+    @autoreleasepool {
+        NSString *want = @(bundle_id);
+        int n = 0;
+        for (NSNumber *num in process_objects()) {
+            if (n >= max_count) break;
+            AudioObjectID obj = num.unsignedIntValue;
+            if (process_belongs_to(obj, want)) out[n++] = process_pid(obj);
+        }
+        return n;
+    }
+}
+
 int sf_list_processes(sf_proc_info *out, int max_count) {
     @autoreleasepool {
         int n = 0;
@@ -82,24 +117,19 @@ int sf_list_processes(sf_proc_info *out, int max_count) {
             NSRunningApplication *app = [NSRunningApplication
                 runningApplicationWithProcessIdentifier:p->pid];
             strlcpy(p->name, app.localizedName.UTF8String ?: "", sizeof(p->name));
+            strlcpy(p->owner, owner_bundle_id(p->pid).UTF8String ?: "",
+                    sizeof(p->owner));
         }
         return n;
     }
 }
 
-// Keep in sync with matching_pids() in lib.rs.
-static BOOL bundle_matches(NSString *proc_bundle, NSString *want) {
-    return [proc_bundle isEqualToString:want] ||
-           [proc_bundle hasPrefix:[want stringByAppendingString:@"."]];
-}
-
 int sf_list_apps(sf_proc_info *out, int max_count) {
     @autoreleasepool {
-        NSMutableArray<NSString *> *playing = [NSMutableArray array];
+        NSMutableArray<NSNumber *> *playing = [NSMutableArray array];
         for (NSNumber *num in process_objects()) {
-            AudioObjectID obj = num.unsignedIntValue;
-            if (process_is_running_output(obj)) {
-                [playing addObject:process_bundle_id(obj)];
+            if (process_is_running_output(num.unsignedIntValue)) {
+                [playing addObject:num];
             }
         }
         int n = 0;
@@ -116,8 +146,10 @@ int sf_list_apps(sf_proc_info *out, int max_count) {
             p->pid = app.processIdentifier;
             strlcpy(p->bundle_id, bid.UTF8String ?: "", sizeof(p->bundle_id));
             strlcpy(p->name, app.localizedName.UTF8String ?: "", sizeof(p->name));
-            for (NSString *b in playing) {
-                if (bundle_matches(b, bid)) p->is_running_output = 1;
+            for (NSNumber *num in playing) {
+                if (process_belongs_to(num.unsignedIntValue, bid)) {
+                    p->is_running_output = 1;
+                }
             }
         }
         return n;
@@ -138,7 +170,7 @@ int sf_is_playing(const char *bundle_id) {
         for (NSNumber *num in process_objects()) {
             AudioObjectID obj = num.unsignedIntValue;
             if (!process_is_running_output(obj)) continue;
-            if (want ? bundle_matches(process_bundle_id(obj), want)
+            if (want ? process_belongs_to(obj, want)
                      : process_pid(obj) != getpid()) {
                 return 1;
             }
@@ -157,7 +189,7 @@ static CATapDescription *tap_description(const char *bundle_id, int32_t pid) {
         AudioObjectID obj = num.unsignedIntValue;
         BOOL match;
         if (want) {
-            match = bundle_matches(process_bundle_id(obj), want);
+            match = process_belongs_to(obj, want);
         } else {
             match = process_pid(obj) == pid;
         }

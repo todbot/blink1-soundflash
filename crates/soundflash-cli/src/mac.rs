@@ -10,10 +10,11 @@ use std::time::{Duration, Instant};
 pub fn list(apps: bool) -> Result<()> {
     let mut procs = if apps { list_apps() } else { list_processes() };
     procs.sort_by_key(|p| (!p.is_running_output, p.bundle_id.clone(), p.pid));
-    println!("{:>7}  {:7}  {:44}  NAME", "PID", "PLAYING", "BUNDLE ID");
+    println!("{:>7}  {:7}  {:40}  {:28}  NAME", "PID", "PLAYING", "BUNDLE ID", "BELONGS TO");
     for p in procs {
         let playing = if p.is_running_output { "yes" } else { "" };
-        println!("{:>7}  {:7}  {:44}  {}", p.pid, playing, p.bundle_id, p.name);
+        let owner = if p.owner == p.bundle_id { "" } else { &p.owner };
+        println!("{:>7}  {:7}  {:40}  {:28}  {}", p.pid, playing, p.bundle_id, owner, p.name);
     }
     Ok(())
 }

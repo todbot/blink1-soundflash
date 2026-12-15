@@ -95,6 +95,10 @@ pub struct FlashConfig {
     pub color: Rgb,
     /// After this much continuous flashing, drop to a slow pulse.
     pub max_flash: Duration,
+    /// Flash count for Strobe and Pulse. 0 = flash until stopped.
+    /// N = a sound that ends within N flashes gets exactly N; one still
+    /// going after N flashes keeps flashing until stopped.
+    pub min_cycles: u32,
 }
 
 impl Default for FlashConfig {
@@ -103,6 +107,7 @@ impl Default for FlashConfig {
             pattern: Pattern::Strobe,
             color: Rgb::WHITE,
             max_flash: Duration::from_secs(60),
+            min_cycles: 0,
         }
     }
 }
@@ -126,6 +131,10 @@ pub struct FlashController {
     /// None = phase lasts until stopped (Solid).
     phase_dur: Option<Duration>,
     test_end: Option<Duration>,
+    sound_present: bool,
+    cycles_done: u32,
+    /// The sound outlasted `min_cycles`, so the count no longer applies.
+    outlasted: bool,
 }
 
 impl FlashController {
@@ -139,12 +148,21 @@ impl FlashController {
             phase_start: Duration::ZERO,
             phase_dur: None,
             test_end: None,
+            sound_present: false,
+            cycles_done: 0,
+            outlasted: false,
         }
     }
 
     /// Takes effect at the next phase change.
     pub fn set_config(&mut self, cfg: FlashConfig) {
         self.cfg = cfg;
+    }
+
+    /// Whether sound is present right now (not merely held). Only used
+    /// with `min_cycles`. Call before each `tick`.
+    pub fn set_sound_present(&mut self, present: bool) {
+        self.sound_present = present;
     }
 
     pub fn is_active(&self) -> bool {
@@ -159,6 +177,8 @@ impl FlashController {
             self.started_at = t;
             self.capped = false;
             self.phase_on = None;
+            self.cycles_done = 0;
+            self.outlasted = false;
         }
         self.mode = Mode::Running;
     }
@@ -173,11 +193,13 @@ impl FlashController {
         }
     }
 
-    /// Run the pattern for `dur` without audio. Ignored while flashing.
+    /// Run the pattern without audio: for `dur`, or for `min_cycles`
+    /// flashes when a count is set. Ignored while flashing.
     pub fn test_flash(&mut self, t: Duration, dur: Duration) {
         if self.mode == Mode::Off {
             self.start(t);
-            self.test_end = Some(t + dur);
+            let counted = self.cfg.min_cycles > 0 && self.cfg.pattern.cycle().is_some();
+            self.test_end = (!counted).then_some(t + dur);
         }
     }
 
@@ -198,10 +220,28 @@ impl FlashController {
             .phase_dur
             .is_some_and(|d| t.saturating_sub(self.phase_start) >= d);
 
-        if self.mode == Mode::Stopping && (!on || done || self.phase_dur.is_none()) {
-            self.mode = Mode::Off;
-            self.phase_on = None;
-            return Some(LedOut { rgb: Rgb::BLACK, fade_ms: FADE_OUT_MS });
+        let cycle_ended = done && !on;
+        if cycle_ended {
+            self.cycles_done = self.cycles_done.saturating_add(1);
+        }
+        let counting = self.cfg.min_cycles > 0
+            && self.phase_dur.is_some()
+            && !self.capped
+            && !self.outlasted;
+        let owed = counting && self.cycles_done < self.cfg.min_cycles;
+        if counting && !owed && cycle_ended {
+            if self.sound_present && self.mode == Mode::Running {
+                self.outlasted = true;
+            } else {
+                return Some(self.finish());
+            }
+        }
+
+        if self.mode == Mode::Stopping
+            && !owed
+            && (!on || done || self.phase_dur.is_none())
+        {
+            return Some(self.finish());
         }
 
         if !self.capped && t.saturating_sub(self.started_at) >= self.cfg.max_flash {
@@ -212,6 +252,13 @@ impl FlashController {
         }
 
         done.then(|| self.begin_phase(t, !on))
+    }
+
+    fn finish(&mut self) -> LedOut {
+        self.mode = Mode::Off;
+        self.phase_on = None;
+        self.test_end = None;
+        LedOut { rgb: Rgb::BLACK, fade_ms: FADE_OUT_MS }
     }
 
     fn begin_phase(&mut self, t: Duration, on: bool) -> LedOut {
@@ -397,6 +444,81 @@ mod tests {
         assert_eq!(out.iter().filter(|e| e.1 == ON).count(), 3);
         assert_eq!(out.last(), Some(&(1900, OFF, 200)));
         assert!(!fc.is_active());
+    }
+
+    fn counted(n: u32) -> FlashController {
+        FlashController::new(FlashConfig { min_cycles: n, ..cfg(Pattern::Strobe) })
+    }
+
+    fn ons(out: &[(u64, Rgb, u32)]) -> usize {
+        out.iter().filter(|e| e.1 == ON).count()
+    }
+
+    #[test]
+    fn count_short_sound_gets_exactly_n() {
+        let mut fc = counted(3);
+        fc.start(ms(0));
+        fc.set_sound_present(true);
+        let mut out = run(&mut fc, 0, 100);
+        fc.set_sound_present(false);
+        out.extend(run(&mut fc, 100, 5000));
+        assert_eq!(ons(&out), 3);
+        assert_eq!(out.last(), Some(&(900, OFF, 200)));
+        assert!(!fc.is_active());
+        fc.stop(); // the detector's late Stopped changes nothing
+        assert!(run(&mut fc, 5000, 6000).is_empty());
+    }
+
+    #[test]
+    fn count_long_sound_flashes_until_stopped() {
+        let mut fc = counted(3);
+        fc.start(ms(0));
+        fc.set_sound_present(true);
+        let mut out = run(&mut fc, 0, 2000);
+        fc.set_sound_present(false); // held: quiet, but not stopped
+        out.extend(run(&mut fc, 2000, 4000));
+        assert!(fc.is_active());
+        assert_eq!(ons(&out), 14);
+        fc.stop();
+        run(&mut fc, 4000, 5000);
+        assert!(!fc.is_active());
+    }
+
+    #[test]
+    fn count_is_finished_even_if_stopped_early() {
+        let mut fc = counted(3);
+        fc.start(ms(0));
+        run(&mut fc, 0, 50);
+        fc.stop();
+        let out = run(&mut fc, 50, 5000);
+        assert_eq!(ons(&out), 2); // plus the one before stop
+        assert_eq!(out.last(), Some(&(900, OFF, 200)));
+    }
+
+    #[test]
+    fn count_restarts_for_the_next_sound() {
+        let mut fc = counted(2);
+        fc.start(ms(0));
+        assert_eq!(ons(&run(&mut fc, 0, 3000)), 2);
+        fc.start(ms(3000));
+        assert_eq!(ons(&run(&mut fc, 3000, 6000)), 2);
+    }
+
+    #[test]
+    fn count_test_flash_gives_n_flashes() {
+        let mut fc = counted(5);
+        fc.test_flash(ms(0), ms(600));
+        assert_eq!(ons(&run(&mut fc, 0, 5000)), 5);
+        assert!(!fc.is_active());
+    }
+
+    #[test]
+    fn count_is_ignored_for_solid() {
+        let mut fc =
+            FlashController::new(FlashConfig { min_cycles: 3, ..cfg(Pattern::Solid) });
+        fc.start(ms(0));
+        assert_eq!(run(&mut fc, 0, 10_000), vec![(0, ON, 0)]);
+        assert!(fc.is_active());
     }
 
     #[test]

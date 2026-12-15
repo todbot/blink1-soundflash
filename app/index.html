@@ -54,17 +54,34 @@
 
       <section aria-labelledby="flash-h">
         <h2 id="flash-h">Flash</h2>
-        <div class="row">
-          <label for="pattern">Pattern</label>
-          <select id="pattern">
-            <option value="strobe">Strobe</option>
-            <option value="pulse">Pulse</option>
-            <option value="solid">Solid</option>
-          </select>
-          <label for="color">Color</label>
-          <input type="color" id="color" />
-          <button type="button" id="test">Test flash</button>
+        <div class="fields">
+          <label>
+            <span>Pattern</span>
+            <select id="pattern">
+              <option value="strobe">Strobe</option>
+              <option value="pulse">Pulse</option>
+              <option value="solid">Solid</option>
+            </select>
+          </label>
+          <label>
+            <span>Repeats</span>
+            <select id="count">
+              <option value="0">Until it stops</option>
+              <option value="1">At least 1</option>
+              <option value="2">At least 2</option>
+              <option value="3">At least 3</option>
+              <option value="5">At least 5</option>
+              <option value="10">At least 10</option>
+              <option value="20">At least 20</option>
+            </select>
+          </label>
+          <label>
+            <span>Color</span>
+            <input type="color" id="color" />
+          </label>
+          <button type="button" id="test" aria-label="Test flash">Test</button>
         </div>
+        <p id="count-hint" class="hint"></p>
         <p id="devices" class="devices" role="status">–</p>
       </section>
 

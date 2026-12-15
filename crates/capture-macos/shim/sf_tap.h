@@ -25,6 +25,7 @@ typedef struct {
     int32_t pid;
     char bundle_id[256];  // "" for processes without a bundle
     char name[256];       // localized app name, or ""
+    char owner[256];      // bundle ID of the app responsible for it, or ""
     uint8_t is_running_output;
 } sf_proc_info;
 
@@ -44,9 +45,14 @@ int sf_is_app_running(const char *bundle_id);
 // (helpers included), or with NULL any process but our own.
 int sf_is_playing(const char *bundle_id);
 
-// Taps every process whose bundle ID is bundle_id or starts with
-// "<bundle_id>." (helpers). With bundle_id NULL, taps the process `pid`,
-// or all system audio if pid <= 0.
+// Pids of the audio processes that belong to this app: the ones a tap on
+// it is built from. Fills up to max_count. Returns the number filled.
+int sf_matching_pids(const char *bundle_id, int32_t *out, int max_count);
+
+// Taps every audio process that belongs to the app bundle_id: its own, its
+// helpers ("<bundle_id>.*"), and system helpers working for it (WebKit's
+// media process). With bundle_id NULL, taps the process `pid`, or all
+// system audio if pid <= 0.
 // Returns 0, an SF_ERR_*, or an OSStatus.
 int sf_tap_start(const char *bundle_id, int32_t pid, sf_level_cb cb, void *ctx,
                  sf_tap_t **out_tap);

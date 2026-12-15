@@ -15,7 +15,7 @@
         "label": "popover",
         "title": "blink1-soundflash",
         "width": 340,
-        "height": 590,
+        "height": 640,
         "resizable": false,
         "decorations": false,
         "visible": false,

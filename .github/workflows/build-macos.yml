@@ -1,0 +1,118 @@
+name: Build macOS
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      notarize:
+        description: 'Notarize the app with Apple'
+        type: boolean
+        default: false
+      upload_to_release:
+        description: 'Upload the .dmg to the latest GitHub release'
+        type: boolean
+        default: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    # Apple silicon runner: the build is arm64 only
+    runs-on: macos-26
+    env:
+      NOTARIZE: ${{ github.event_name == 'release' || inputs.notarize }}
+      UPLOAD: ${{ github.event_name == 'release' || inputs.upload_to_release }}
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install frontend dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Test
+        run: cargo test
+
+      # tauri.conf.json names the signing identity, so the build always
+      # signs and needs the certificate.
+      - name: Import signing certificate
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 20)"
+          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" \
+            -k "$KEYCHAIN_PATH" \
+            -P "$APPLE_CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+          security set-key-partition-list \
+            -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+      - name: Set signing env
+        run: echo "APPLE_SIGNING_IDENTITY=${{ secrets.APPLE_SIGNING_IDENTITY }}" >> "$GITHUB_ENV"
+
+      # Tauri notarizes by itself when these three are set.
+      - name: Set notarization env
+        if: env.NOTARIZE == 'true'
+        run: |
+          echo "APPLE_ID=${{ secrets.APPLE_ID }}" >> "$GITHUB_ENV"
+          echo "APPLE_PASSWORD=${{ secrets.APPLE_PASSWORD }}" >> "$GITHUB_ENV"
+          echo "APPLE_TEAM_ID=${{ secrets.APPLE_TEAM_ID }}" >> "$GITHUB_ENV"
+
+      - name: Build app
+        working-directory: app
+        run: npm run tauri -- build
+
+      - name: Delete build keychain
+        if: always() && env.KEYCHAIN_PATH != ''
+        run: security delete-keychain "$KEYCHAIN_PATH" || true
+
+      - name: Stage .dmg
+        id: stage
+        run: |
+          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+          name="blink1-soundflash_${version}_macos_arm64"
+          mkdir -p "$RUNNER_TEMP/out"
+          cp target/release/bundle/dmg/*.dmg \
+            "$RUNNER_TEMP/out/$name.dmg"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.stage.outputs.name }}
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+
+      - name: Upload to release
+        if: env.UPLOAD == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          [ -n "$TAG" ] || TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[0].tag_name')
+          gh release upload --clobber "$TAG" "$RUNNER_TEMP/out/"*.dmg

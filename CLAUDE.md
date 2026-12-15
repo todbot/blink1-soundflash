@@ -51,6 +51,7 @@ scripts/dev-run.sh run --bundle <bundle id>
 
 cd app && npm install                        # once
 cd app && cargo tauri build --bundles app    # signed .app, release
+cd app && npm run tauri -- build             # app + dmg, what CI runs
 open target/release/bundle/macos/blink1-soundflash.app
 ```
 
@@ -113,16 +114,28 @@ PATH="$(dirname "$(rustup which rustc)"):$PATH" \
   meter can be watched while using another app. Tod asked for it.
 - Tray and app icons are built from the Blink1Control2 blink(1) drawing
   (`app/art/blink1.png`) by `scripts/gen-icons.py`.
+- `flash_count` (Tod asked; "at least N" chosen over "exactly N" and
+  "N, pause, repeat"): strobe / pulse only. A sound that has gone quiet
+  by the Nth flash gets exactly N, ignoring the hold. One still
+  sounding at the Nth flash runs to the detector's Stopped, hold tail
+  included. 0 = until Stopped. The engine starts flashing whenever the
+  detector is Sounding and the flash is idle, not only on Started.
 - Default `hold_ms` is 4500, not 1500: it must outlast the 4 s gap of a
   2 s on / 4 s off ring. Tod's call.
 - hidapi uses its pure-Rust `windows-native` backend on Windows.
 
 ## Known limits
 
-- A bundle target matches processes whose bundle ID is the app's or
-  starts with `<id>.`. Apps that play through a shared system helper
-  (WebKit apps use `com.apple.WebKit.GPU`) are not caught. "All system
-  audio" is the fallback.
+- A bundle target taps the audio processes that belong to the app: its
+  own bundle ID, `<id>.*` helpers, and processes whose *responsible*
+  pid is the app (Safari's `com.apple.WebKit.GPU`, child processes).
+  That last link uses `responsibility_get_pid_responsible_for_pid`,
+  an undocumented libsystem call. The rule lives only in
+  `process_belongs_to()` in sf_tap.m.
+- System alert sounds (NSBeep, the terminal bell) are played by
+  `systemsoundserverd` for every app and can't be tied to one. Only
+  "All system audio" hears them.
+- Anything started from a terminal belongs to the terminal app.
 - Idle CPU is about 2% (release), over the 1% goal. It is wake-ups
   (50 Hz engine tick), not work.
 - `npm install`: Tod's npm rejects packages published in the last two
@@ -148,7 +161,10 @@ PATH="$(dirname "$(rustup which rustc)"):$PATH" \
 - Not yet tested: output device switch, sleep / wake, mute / volume,
   multi-channel devices, two blink(1)s, choose-app dialog, launch at
   login, a real VRS app.
-- Not started: all Windows capture, GitHub Actions builds (secrets are
-  set on todbot/blink1-soundflash, Tauri names, model the workflow on
-  ~/projects/tauri/USB_Probester/.github/workflows/build-macos.yml).
+- CI: `.github/workflows/build-macos.yml` (Apple silicon only, Tod's
+  call). Runs on a published release or by hand; tests, signs, builds
+  the `.dmg`, uploads it as an artifact. Notarizing and attaching to a
+  release are automatic for a release, opt-in by hand. Written but
+  never run: it needs a push first. Modelled on USB_Probester's.
+- Not started: all Windows capture.
 - Windows work is parked until the macOS app works (Tod).

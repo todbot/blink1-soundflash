@@ -152,11 +152,18 @@ impl Core {
         let (level_db, peak_db) = (to_dbfs(self.level.rms), to_dbfs(self.level.peak));
 
         if self.settings.enabled {
-            match self.detector.update(now, level_db) {
-                Some(Transition::Started) => self.flash.start(now),
-                Some(Transition::Stopped) => self.flash.stop(),
-                None => {}
+            if self.detector.update(now, level_db) == Some(Transition::Stopped) {
+                self.flash.stop();
             }
+            // Not just on Started: with a flash count, flashing can end
+            // while the detector still holds, and sound may then return.
+            let sounding = self.detector.state() == DetectorState::Sounding;
+            self.flash.set_sound_present(sounding);
+            if sounding && !self.flash.is_active() {
+                self.flash.start(now);
+            }
+        } else {
+            self.flash.set_sound_present(false);
         }
         if let Some(out) = self.flash.tick(now) {
             (self.led)(out);
@@ -346,6 +353,28 @@ mod tests {
         assert!(!st.flashing);
         assert_eq!(st.state, DetectorState::Idle);
         assert_eq!(rig.leds.lock().unwrap().last().unwrap().rgb, Rgb::BLACK);
+    }
+
+    #[test]
+    fn flash_count_applies_to_short_sounds_within_one_event() {
+        let mut rig = Rig::new();
+        let counted = Settings { flash_count: 3, ..Default::default() };
+        rig.core.set_settings(counted, Duration::ZERO);
+        let ons = |rig: &Rig| {
+            rig.leds.lock().unwrap().iter().filter(|o| o.rgb != Rgb::BLACK).count()
+        };
+
+        rig.run(200, Some(0.0));
+        rig.run(100, Some(LOUD));
+        let st = rig.run(2000, Some(0.0));
+        assert_eq!(ons(&rig), 3);
+        assert!(!st.flashing);
+        assert_eq!(st.state, DetectorState::Holding);
+
+        // a second beep before the hold runs out flashes again
+        rig.run(100, Some(LOUD));
+        rig.run(2000, Some(0.0));
+        assert_eq!(ons(&rig), 6);
     }
 
     #[test]
