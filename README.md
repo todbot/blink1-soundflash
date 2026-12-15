@@ -64,3 +64,7 @@ own app; started straight from a terminal it hears silence.
 - `crates/capture-macos` — macOS audio capture (Core Audio process taps)
 - `crates/soundflash-cli` — command-line test tool
 - `app/` — the menu bar app (Tauri)
+
+## License
+
+GPL-3.0-or-later. See `LICENSE`.
