@@ -158,9 +158,11 @@ PATH="$(dirname "$(rustup which rustc)"):$PATH" \
   - Blink1Control2 warning (`com.thingm.blink1control2`): written, not
     tested, the app is not installed on this Mac.
   - End-user guide in README, text only. It still needs screenshots.
+- Confirmed by Tod: two blink(1)s, the Blink1Control2 warning,
+  per-app listening for Safari and Firefox.
 - Not yet tested: output device switch, sleep / wake, mute / volume,
-  multi-channel devices, two blink(1)s, choose-app dialog, launch at
-  login, a real VRS app.
+  multi-channel devices, choose-app dialog, launch at login, a real
+  VRS app.
 - CI: `.github/workflows/build-macos.yml` (Apple silicon only, Tod's
   call). Runs on a published release or by hand; tests, signs, builds
   the `.dmg`, uploads it as an artifact. Notarizing and attaching to a

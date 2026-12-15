@@ -1,4 +1,4 @@
-# blink1-soundflash
+# <img src="./app/src-tauri/icons/128x128.png" width=50 align="top"> blink1-soundflash
 
 Flash your blink(1) when an app on your computer makes sound.
 
