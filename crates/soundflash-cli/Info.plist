@@ -7,7 +7,7 @@
     <key>CFBundleName</key>
     <string>soundflash-cli</string>
     <key>CFBundleVersion</key>
-    <string>0.1.0</string>
+    <string>0.2.0</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>blink1-soundflash listens to the selected app's sound so it can flash your blink(1) when it rings.</string>
 </dict>

@@ -6,9 +6,8 @@ Made for Deaf users of Video Relay Service apps (Sorenson ntouch, Convo,
 ZP, ...): when the app "rings" for an incoming call, every attached
 blink(1) flashes.
 
-Status: early development. macOS works. Windows is in progress: it
-builds and listens, but has no installer yet (see
-[Windows](#windows-in-progress) below).
+Status: beta, for macOS and Windows. Get the latest version from the
+[Releases page](https://github.com/todbot/blink1-soundflash/releases/latest).
 
 Everything the app tells you, it tells you on screen. It never uses
 sound to signal anything.
@@ -22,24 +21,44 @@ sound to signal anything.
             bar is past the blue marker">
 </p>
 
-Left: listening. Right: the VRS app is ringing.
+Left: listening. Right: the VRS app is ringing. The pictures are from
+a Mac. The panel looks the same on Windows.
 
 ## What you need
 
-- A Mac with macOS 14.4 or later
+- A Mac with Apple silicon and macOS 14.4 or later, or a PC with
+  Windows 11. Windows 10 works too, but it can only listen to all
+  sound, not to one app.
 - A blink(1), plugged into a USB port
 - Your VRS app, installed and signed in
 
-## Install
+## Install on a Mac
 
-1. Open the `blink1-soundflash` disk image (`.dmg`).
+1. Download the `.dmg` file from the
+   [Releases page](https://github.com/todbot/blink1-soundflash/releases/latest)
+   and open it.
 2. Drag `blink1-soundflash` onto the `Applications` folder.
 3. Open `blink1-soundflash` from `Applications`.
 
 A small blink(1) icon appears in the menu bar at the top right of the
 screen. There is no Dock icon and no window. That icon is the app.
 
-## First time: allow it to listen
+## Install on Windows
+
+1. Download the `-setup.exe` file from the
+   [Releases page](https://github.com/todbot/blink1-soundflash/releases/latest)
+   and open it. It is signed by ThingM Corporation.
+2. Click through the installer.
+3. Open `blink1-soundflash` from the Start menu.
+
+A small blink(1) icon appears in the notification area, at the bottom
+right of the screen next to the clock. If you do not see it, click the
+small `^` arrow there. You can drag the icon out of that box onto the
+taskbar so it always shows. There is no window. That icon is the app.
+
+Windows does not ask for any permission. Skip the next section.
+
+## First time on a Mac: allow it to listen
 
 The first time it runs, macOS shows a box asking whether
 `blink1-soundflash` may record system audio. Click **Allow**.
@@ -64,12 +83,15 @@ To fix it:
 
 ## Set it up
 
+On Windows, read "menu bar" as "notification area".
+
 1. Click the blink(1) icon in the menu bar. A small panel opens.
 2. Turn on **Keep this panel open**, so it stays put while you use
    your VRS app. You can drag the panel by its title.
 3. Under **Listen to**, pick your VRS app. If it is not in the list,
    open the VRS app first, or click **Choose app...** and pick it from
-   `Applications`.
+   `Applications` (on Windows: pick its `.exe` file). On Windows the
+   list only shows programs that have already made a sound.
 4. Under **Flash**, click **Test**. Your blink(1) should flash for two seconds.
 5. Make a test call to yourself, so the VRS app rings.
 6. Watch the green bar under **Sound level**. It jumps to the right
@@ -80,19 +102,23 @@ To fix it:
 8. Under **Flash**, pick the pattern and color. **Repeats** sets how
    many flashes a short sound gives. A long sound, like a ringing
    call, keeps flashing until it stops, whatever number you pick.
-9. Turn on **Launch at login** if you want it to start with your Mac.
+9. Turn on **Launch at login** if you want it to start with your
+   computer.
 
 Turn **Keep this panel open** off again and click anywhere else to
 close the panel. The app keeps running.
 
 If picking your VRS app does not work (the bar never moves when it
-rings), pick **All system audio** instead. Then any sound your Mac
-makes will flash the blink(1).
+rings), pick **All system audio** instead. Then any sound your
+computer makes will flash the blink(1).
 
 System alert sounds (the short beep many apps share) do not belong to
 any one app. Only **All system audio** catches those.
 
-## What the menu bar icon means
+## What the icon means
+
+The pictures show the Mac icons. The Windows icons have the same
+shapes, in color.
 
 | Icon | Meaning |
 |---|---|
@@ -119,18 +145,15 @@ not allowed to listen.
 - **It flashes more slowly after a minute**: also on purpose, so a
   stuck sound does not strobe forever.
 
-## Windows (in progress)
+## New versions
 
-Not released yet. What is different from the Mac:
+The bottom of the panel shows the version you have. Once a day the app
+asks GitHub whether a newer one is out. If so, the panel says
+"Version ... is available" with a **Download** button. The button
+opens the Releases page in your browser. Install the new version over
+the old one. Your settings are kept.
 
-- Windows 11 is needed to listen to one app. On Windows 10 only
-  **All system audio** works.
-- Windows does not ask for any permission.
-- The icon lives in the taskbar's notification area, at the bottom
-  right. It may be hidden behind the small `^` arrow.
-- **Listen to** shows the programs that have already made a sound. If
-  your VRS app is not there yet, use **Choose app...** and pick its
-  `.exe`.
+That check is the only time the app uses the network.
 
 ## Build the app (macOS)
 
@@ -160,7 +183,16 @@ npm install
 npm run tauri -- build
 ```
 
-The installer lands in `target\release\bundle\nsis\`.
+The installer lands in `target\release\bundle\nsis\`. A local build
+is not signed. The GitHub Actions build signs it.
+
+## Releases
+
+Publishing a GitHub release runs `.github/workflows/build-macos.yml`
+and `build-windows.yml`. They build, sign and attach the `.dmg` and the
+`-setup.exe` to that release. The version comes from
+`app/src-tauri/tauri.conf.json`; keep it the same in `Cargo.toml` and
+`app/package.json`, and tag the release `v` plus that version.
 
 ## Tests
 
@@ -213,3 +245,28 @@ cargo run -p soundflash-cli -- run --all
 ## License
 
 GPL-3.0-or-later. See `LICENSE`.
+
+## Credits and references
+
+- [AudioCap](https://github.com/insidegui/AudioCap) by Guilherme
+  Rambo — the model for the macOS capture: process tap, private
+  aggregate device, IOProc, and the permission flow
+- Apple's Core Audio tap documentation — `CATapDescription`,
+  `AudioHardwareCreateProcessTap`
+- Microsoft's
+  [ApplicationLoopback](https://github.com/microsoft/Windows-classic-samples/tree/main/Samples/ApplicationLoopback)
+  sample — the model for per-app capture on Windows
+- [blink(1) HID commands](https://github.com/todbot/blink1/blob/main/docs/blink1-hid-commands.md)
+  — the USB protocol
+- [Blink1Control2](https://github.com/todbot/Blink1Control2) — the
+  blink(1) drawing in the icons, and the signing setup in the CI
+  builds
+- [USB_Probester](https://github.com/todbot/USB_Probester) — the shape
+  of the Tauri CI workflows
+- [Tauri](https://tauri.app) and its tray-icon, positioner, autostart,
+  dialog, single-instance and opener plugins — the app shell
+- [hidapi](https://github.com/libusb/hidapi) via the
+  [hidapi](https://crates.io/crates/hidapi) crate — USB HID access
+- [windows-rs](https://github.com/microsoft/windows-rs) — Windows API
+  bindings
+- Written with the assistance of [Claude Code](https://claude.com/claude-code)

@@ -127,6 +127,14 @@ PATH="$(dirname "$(rustup which rustc)"):$PATH" \
 - The app picker lists apps with an audio session, so an app that has
   not made sound yet is missing: use "Choose app...".
 
+## Update check
+
+The panel footer shows the version. The frontend fetches GitHub's
+`releases/latest` at start and daily, and shows a Download button
+(opens the Releases page) when the tag is newer. No self-update: the
+Tauri updater plugin would need its own signing key and update
+artifacts in CI. Pre-releases are not seen by `releases/latest`.
+
 ## Deviations from the spec doc
 
 - Settings are a plain `settings.json` in the app config dir, written by
@@ -213,7 +221,8 @@ PATH="$(dirname "$(rustup which rustc)"):$PATH" \
   `cargo tauri build` makes an NSIS installer (arm64 in the VM).
   Tod confirmed (2026-12-15) the app detects audio from Firefox
   playing YouTube in the VM.
-  Not yet done or seen: a real blink(1) with the Windows app, tray icon
-  look, popover position after the TrayCenter fix, "Choose app...",
-  autostart, running the installer, Windows 10 (all-audio only),
-  `.github/workflows/build-windows.yml` (x64, Azure signing; never run).
+  Not yet done or seen: "Choose app...", autostart, Windows 10
+  (all-audio only).
+  CI build works signed (run 49600949928, signature Valid); Tod
+  installed that x64 installer in the arm64 VM and it flashed a real
+  blink(1).

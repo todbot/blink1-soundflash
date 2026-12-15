@@ -316,3 +316,18 @@ input[type="color"] {
   min-height: 2.7em;
   margin-top: 10px;
 }
+
+.version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.version .update {
+  color: var(--fg, inherit);
+  font-weight: 600;
+}

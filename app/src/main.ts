@@ -1,3 +1,4 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
@@ -43,6 +44,8 @@ interface TargetInfo {
 const DB_MIN = -70;
 const DB_MAX = -10;
 const TARGETS_REFRESH_MS = 2000;
+const LATEST_RELEASE_URL = "https://api.github.com/repos/todbot/blink1-soundflash/releases/latest";
+const UPDATE_CHECK_MS = 24 * 60 * 60 * 1000;
 const IS_MAC = navigator.userAgent.includes("Mac");
 
 function el<T extends HTMLElement>(id: string): T {
@@ -71,6 +74,8 @@ const ui = {
   devices: el<HTMLElement>("devices"),
   login: el<HTMLInputElement>("login"),
   quit: el<HTMLButtonElement>("quit"),
+  versionText: el<HTMLElement>("version-text"),
+  download: el<HTMLButtonElement>("download"),
 };
 
 let settings: Settings;
@@ -251,6 +256,30 @@ async function refreshTargets() {
   }
 }
 
+function isNewer(latest: string, current: string): boolean {
+  const parts = (v: string) => v.replace(/^v/, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const [a, b] = [parts(latest), parts(current)];
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  }
+  return false;
+}
+
+// Offline or rate limited: say nothing, the next check may work.
+async function checkForUpdate(current: string) {
+  try {
+    const res = await fetch(LATEST_RELEASE_URL);
+    if (!res.ok) return;
+    const latest = String((await res.json()).tag_name ?? "").replace(/^v/, "");
+    if (!isNewer(latest, current)) return;
+    ui.versionText.textContent = `Version ${latest} is available`;
+    ui.versionText.classList.add("update");
+    ui.download.hidden = false;
+  } catch {
+    return;
+  }
+}
+
 async function init() {
   settings = await invoke<Settings>("get_settings");
   renderSettings();
@@ -280,6 +309,7 @@ async function init() {
   ui.login.addEventListener("change", () => void save({ launch_at_login: ui.login.checked }));
   ui.test.addEventListener("click", () => void invoke("test_flash"));
   ui.quit.addEventListener("click", () => void invoke("quit"));
+  ui.download.addEventListener("click", () => void invoke("open_download_page"));
   ui.choose.addEventListener("click", async () => {
     try {
       const chosen = await invoke<TargetInfo | null>("choose_app");
@@ -288,6 +318,11 @@ async function init() {
       actionError = String(e);
     }
   });
+
+  const version = await getVersion();
+  ui.versionText.textContent = `Version ${version}`;
+  void checkForUpdate(version);
+  setInterval(() => void checkForUpdate(version), UPDATE_CHECK_MS);
 }
 
 void init();

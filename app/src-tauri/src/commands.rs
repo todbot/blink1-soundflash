@@ -5,6 +5,7 @@ use soundflash_core::{Settings, Target, TargetInfo};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
 
 /// Keep in sync with the meter / slider range in the frontend.
 const THRESHOLD_RANGE: (f32, f32) = (-70.0, -10.0);
@@ -14,6 +15,8 @@ pub struct ChosenApp {
     target: Target,
     display_name: String,
 }
+
+const DOWNLOAD_URL: &str = "https://github.com/todbot/blink1-soundflash/releases/latest";
 
 /// Shared by the UI command and the tray menu.
 pub fn apply_settings(app: &AppHandle, mut new: Settings) -> Result<(), String> {
@@ -97,6 +100,11 @@ pub fn open_permission_settings() -> Result<(), String> {
 #[tauri::command]
 pub fn set_pinned(pinned: bool) {
     tray::set_pinned(pinned);
+}
+
+#[tauri::command]
+pub fn open_download_page(app: AppHandle) -> Result<(), String> {
+    app.opener().open_url(DOWNLOAD_URL, None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

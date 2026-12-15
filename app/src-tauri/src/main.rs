@@ -229,6 +229,7 @@ fn main() {
             None,
         ))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::get_status,
             commands::get_settings,
@@ -238,6 +239,7 @@ fn main() {
             commands::test_flash,
             commands::open_permission_settings,
             commands::set_pinned,
+            commands::open_download_page,
             commands::quit,
         ])
         .setup(setup)
