@@ -69,6 +69,7 @@ warning.save(ICONS / "tray-warning.png")
 # template images, so these are in color.
 WIN = 32
 ORANGE = (255, 130, 20, 255)
+ARCS = (230, 90, 0, 255)  # deeper than the glow, or the arcs vanish in it
 
 
 def win_canvas():
@@ -83,9 +84,27 @@ def win_art(box=WIN):
 
 
 win_listening = win_art()
-win_sound = win_canvas()
-ImageDraw.Draw(win_sound).ellipse([0, 0, WIN - 1, WIN - 1], fill=ORANGE)
-win_sound.alpha_composite(win_art(26))
+
+
+def win_sound_icon():
+    """The app icon's glow and arcs, drawn big and scaled down."""
+    k = 8
+    n = WIN * k
+    c = n // 2
+    big = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    for start in (20, 110, 200, 290):
+        d.arc([2, 2, n - 3, n - 3], start=start, end=start + 50, fill=ARCS, width=3 * k)
+    glow = Image.new("RGBA", (n, n), ORANGE[:3] + (0,))
+    r = 10 * k
+    ImageDraw.Draw(glow).ellipse([c - r, c - r, c + r, c + r], fill=ORANGE)
+    big.alpha_composite(glow.filter(ImageFilter.GaussianBlur(2 * k)))
+    out = big.resize((WIN, WIN), Image.LANCZOS)
+    out.alpha_composite(win_art(22))
+    return out
+
+
+win_sound = win_sound_icon()
 win_warning = scale_alpha(win_listening, 0.55)
 d = ImageDraw.Draw(win_warning)
 d.polygon([(21, 13), (31, 31), (11, 31)], fill=(255, 200, 0, 255), outline=BLACK + (255,))
@@ -101,8 +120,7 @@ win_warning.save(ICONS / "tray-win-warning.png")
 # App icon: the blink(1) lit up, with waves going out from it.
 S = 1024
 C = S // 2
-GLOW = (255, 130, 20)
-ARCS = (230, 90, 0)  # deeper than the glow, or the inner arcs vanish in it
+GLOW = ORANGE[:3]
 
 icon = Image.new("RGBA", (S, S), (0, 0, 0, 0))
 ImageDraw.Draw(icon).rounded_rectangle([64, 64, 960, 960], radius=200, fill=(246, 246, 248, 255))
@@ -112,7 +130,7 @@ d = ImageDraw.Draw(arcs)
 for r, alpha in ((255, 255), (325, 180), (395, 105)):
     for start in (20, 110, 200, 290):
         d.arc([C - r, C - r, C + r, C + r], start=start, end=start + 50,
-              fill=ARCS + (alpha,), width=36)
+              fill=ARCS[:3] + (alpha,), width=36)
 icon.alpha_composite(arcs)
 
 # same RGB under the transparent part, or the blur fades toward black
