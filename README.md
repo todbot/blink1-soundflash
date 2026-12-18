@@ -22,6 +22,30 @@ Status: beta, for macOS and Windows. Get the latest version from the
 Left: listening. Right: the VRS app is ringing. The pictures are from
 a Mac. The panel looks the same on Windows.
 
+## Table of Contents
+
+* [What you need](#what-you-need)
+* [Install](#install)
+  * [Mac](#mac)
+  * [Windows](#windows)
+* [First time on a Mac: allow it to listen](#first-time-on-a-mac-allow-it-to-listen)
+* [Set it up](#set-it-up)
+* [What the icon means](#what-the-icon-means)
+* [If something is wrong](#if-something-is-wrong)
+* [New versions](#new-versions)
+* [Uninstall](#uninstall)
+  * [Mac](#mac-1)
+  * [Windows](#windows-1)
+* [Development](#development)
+  * [Build on a Mac](#build-on-a-mac)
+  * [Build on Windows](#build-on-windows)
+  * [Releases](#releases)
+  * [Tests](#tests)
+  * [Command\-line test tool](#command-line-test-tool)
+  * [Layout](#layout)
+* [License](#license)
+* [Credits and references](#credits-and-references)
+
 ## What you need
 
 - A Mac with Apple silicon and macOS 14.4 or later, or a PC with
@@ -30,7 +54,9 @@ a Mac. The panel looks the same on Windows.
 - A [blink(1)](https://blink1.thingm.com), plugged into a USB port
 - Your VRS app, installed and signed in, or any app that makes sound
 
-## Install on a Mac
+## Install
+
+### Mac
 
 1. Download the `.dmg` file from the
    [Releases page](https://github.com/todbot/blink1-soundflash/releases/latest)
@@ -41,7 +67,7 @@ a Mac. The panel looks the same on Windows.
 A small blink(1) icon appears in the menu bar at the top right of the
 screen. There is no Dock icon and no window. That icon is the app.
 
-## Install on Windows
+### Windows
 
 1. Download the `-setup.exe` file from the
    [Releases page](https://github.com/todbot/blink1-soundflash/releases/latest)
@@ -153,7 +179,42 @@ the old one. Your settings are kept.
 
 That check is the only time the app uses the network.
 
-## Build the app (macOS)
+## Uninstall
+
+On both, your settings are a small file that stays behind. Step 4
+removes it. Skip that step if you plan to install again.
+
+### Mac
+
+1. Click the menu bar icon. If **Launch at login** is on, turn it off.
+2. Click **Quit**.
+3. Drag `blink1-soundflash` from `Applications` to the Trash.
+4. To remove your settings: in Finder choose **Go > Go to Folder...**,
+   type `~/Library/Application Support` and delete the folder
+   `com.thingm.blink1-soundflash`.
+
+macOS keeps `blink1-soundflash` in its list under **Privacy &
+Security > Screen & System Audio Recording**. It does no harm there.
+You can select it and click the minus button to remove it.
+
+### Windows
+
+1. Click the icon in the notification area. If **Launch at login** is
+   on, turn it off.
+2. Click **Quit**.
+3. Open **Settings > Apps > Installed apps**, find
+   `blink1-soundflash`, click the `...` button and choose
+   **Uninstall**. On Windows 10 it is **Settings > Apps > Apps &
+   features**.
+4. To remove your settings: the uninstaller has a box, **Delete the
+   application data**. Check it.
+
+## Development
+
+For people building the app from source. To just use it, see
+[Install](#install).
+
+### Build on a Mac
 
 Needs Rust stable, Node, and the Tauri CLI (`cargo install tauri-cli`).
 
@@ -167,11 +228,7 @@ open ../target/release/bundle/macos/blink1-soundflash.app
 The build signs with the ThingM Developer ID named in
 `app/src-tauri/tauri.conf.json`.
 
-The app lives in the menu bar. The first time it listens, macOS asks for
-permission to record system audio. Click the menu bar icon to pick the
-app to listen to and to set the level that counts as a ring.
-
-## Build the app (Windows)
+### Build on Windows
 
 Needs Rust stable (MSVC), Node, and WebView2 (part of Windows 11).
 
@@ -184,7 +241,7 @@ npm run tauri -- build
 The installer lands in `target\release\bundle\nsis\`. A local build
 is not signed. The GitHub Actions build signs it.
 
-## Releases
+### Releases
 
 Publishing a GitHub release runs `.github/workflows/build-macos.yml`
 and `build-windows.yml`. They build, sign and attach the `.dmg` and the
@@ -192,13 +249,13 @@ and `build-windows.yml`. They build, sign and attach the `.dmg` and the
 `app/src-tauri/tauri.conf.json`; keep it the same in `Cargo.toml` and
 `app/package.json`, and tag the release `v` plus that version.
 
-## Tests
+### Tests
 
 ```
 cargo test
 ```
 
-## Command-line test tool
+### Command-line test tool
 
 Plug in a blink(1), then:
 
@@ -231,7 +288,7 @@ cargo run -p soundflash-cli -- meter --app ntouch.exe
 cargo run -p soundflash-cli -- run --all
 ```
 
-## Layout
+### Layout
 
 - `crates/soundflash-core` — sound detector, flash patterns, settings
 - `crates/blink1-hid` — blink(1) USB HID driver
